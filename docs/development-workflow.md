@@ -2,7 +2,7 @@
 
 - 状態: 正式運用
 - 初版: 2026-07-25
-- 最終更新日: 2026-10-10
+- 最終更新日: 2026-12-01（Dotへの通常merge判断の委任。DEC-071）
 - 対象: Campus Circle Event App の要件管理、開発作業、意思決定、連絡
 
 ## 1. 目的と対象範囲
@@ -48,13 +48,53 @@ branch
   -> Pull Request
   -> CI
   -> review
-  -> human approval
+  -> human approval（下記「Dotへの通常merge判断の委任」の条件をすべて満たすPRはDotの判断）
   -> merge
 ```
 
 Pull Requestの標準merge方式はGitHubの `Create a merge commit` とする。review済みの各commitとSHAを保持し、変更理由、切り戻し、原因調査を追跡可能にするためである。`Squash and merge` または `Rebase and merge` は、対象Pull Requestごとに人間が明示承認した場合だけ使用する。
 
-CI成功とAI reviewはmerge可否の判断材料であり、それだけで承認とはしない。人間が `Files changed` と検証結果を確認し、明示的にmergeを承認する。auto-mergeは標準運用にせず、特定のPull Requestまたは用途で採用する場合は、その都度人間の明示承認を必要とする。
+CI成功とAI reviewはmerge可否の判断材料であり、それだけで承認とはしない。原則として人間が `Files changed` と検証結果を確認し、明示的にmergeを承認する。例外は下記「Dotへの通常merge判断の委任」の条件をすべて満たすPull Requestだけである。auto-mergeは標準運用にせず、特定のPull Requestまたは用途で採用する場合は、その都度人間の明示承認を必要とする。
+
+### Dotへの通常merge判断の委任
+
+- 状態: 採用（一朗が承認。DEC-071）
+
+承認済み仕様の範囲内で行う通常の実装修正・不具合修正は、次の条件をすべて満たした場合、Dot（一朗が通常merge判断を委任した担当）が追加の人間確認なしでmergeを判断・実行できる。
+
+1. 承認済み仕様・設計から逸脱していない。
+2. Codex等による、実装担当とは独立したcode reviewが完了している。
+3. 必須testと最新HEADのCIがすべて成功している。
+4. 未解決のreview指摘・品質blockerが存在しない。
+5. 必要なNative QA（iOS Simulator / Android Emulator / 実機確認）等の受入条件を満たしている。
+6. 防御限定のsecurity差分監査（下記）で、未対応の懸念がない。
+
+Dotがmergeする場合も、merge方式は `Create a merge commit` とする。`Squash and merge` / `Rebase and merge` は上記のとおり人間の明示承認を必要とする。
+
+次の場合、Dotは独断で承認せず、判断材料とともに一朗へ報告し判断を求める。
+
+- 新しいUI/UX機能・挙動の追加
+- 承認済み仕様・設計の変更
+- cybersecurity上の懸念、risk受容、対応方針の判断
+- その他、既存の承認範囲を超える変更
+
+security差分監査:
+
+- 同梱の `.claude/skills/security-audit/`（Cloudflare security-audit skill、DEC-065）を使用する。
+- 通常開発では、変更差分に限定した防御目的の監査を実施する。
+- full audit、侵入テスト、本番・共有環境へのprobeは実施しない。
+- 脆弱性の詳細・再現手順・秘密情報を公開Pull Request、Issue、commitに掲載しない。
+- security上の懸念が残る場合は、Dotによるmergeを停止し、一朗へ非公開で判断を求める。
+- 監査できなかった場合は未実施と記録し、成功扱いにしない（条件6を満たさない）。
+
+委任後も次は禁止のまま維持する。
+
+- force push
+- `main` への直接commit / push
+- auto-merge（Dotの判断では設定・使用しない。採用する場合は上記のとおり都度人間の明示承認を必要とする）
+- 未review、またはCI未完了の状態でのmerge
+- 未承認の仕様変更
+- 既存の作業・証跡の破壊
 
 Public repositoryで個人用email addressを新たに公開しないため、今後のcommit author emailにはrepository local Git設定のGitHub提供noreply emailを使用する。実際のaddressは追跡対象fileへ記載せず、共同開発者のglobal設定は変更しない。既存commitは履歴と署名の安定性を優先し、email変更だけを目的に書き換えない。
 
@@ -297,4 +337,4 @@ Codex、Claude Code（ローカル / クラウド）、GitHub Copilot、Gemini�
 - 依頼には、目的、根拠（要件ID・docsの章）、起点branch、変更してよい範囲、変更しない範囲、完了条件、検証command、未確定事項を書く。
 - 報告は「確認した事実 / 変更内容 / 検証結果 / 未実施の検証と理由 / 人間の判断が必要な事項」に分ける。
 - 担当を途中で替える場合は、前の担当のbranch、HEAD、未完了事項を次の担当に渡す。
-- どのagentもmerge承認者にならない。mergeは「Pull Requestのmergeとcommit identity」に従い、人間が明示承認する。
+- 実装・reviewを担当するagentはmerge承認者にならない。mergeは「Pull Requestのmergeとcommit identity」に従い、人間が明示承認する。ただし、同節「Dotへの通常merge判断の委任」の条件をすべて満たす通常のPull Requestに限り、Dotが判断・実行できる。
