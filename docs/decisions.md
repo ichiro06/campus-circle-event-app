@@ -1,6 +1,6 @@
 # 技術・設計上の決定
 
-最終更新日: 2026-10-18（DEC-069: モバイルUIの全画面スケルトンローディングと白基調Liquid Glassの方針を同期）
+最終更新日: 2026-12-01（DEC-071: 通常のPull Requestのmerge判断をDotへ委任）
 
 この文書は、過去の方針と最新方針を混同しないための決定記録である。旧方針を消さず、何から何へ変更したかを残す。環境構築だけでは判断できない内容は「未確定」とする。
 
@@ -37,7 +37,7 @@
 - manager確認の証拠・SLA・保持: DEC-056
 - iOS Sign in with Apple: DEC-057
 - 非機能目標: DEC-058
-- Pull Requestのmerge方式: DEC-059
+- Pull Requestのmerge方式: DEC-059（通常のPull Requestのmerge判断のDotへの委任はDEC-071）
 - commit author email: DEC-060
 - most_favoritedの集計対象・段階的不正対策・安定順序・pagination: DEC-061
 - サークル評価項目（5項目のrating + 男女比カテゴリ）: DEC-062
@@ -722,6 +722,7 @@ Apple identityもAuthenticationだけを行い、circle manager権限は付与�
 - 決定理由: review済みcommitの境界とSHAを保持すると、意図の追跡、部分的な切り戻し、原因調査を行いやすい。小さく意味のあるcommitへ分割する本repositoryのbaseline運用とも整合し、人間の最終判断を自動化に置き換えないため。
 - 旧方針: merge方式と最終承認条件をrepositoryの正式ルールとして明文化していなかった。
 - 根拠: PR #1の人間reviewとmerge判断、GitHubのPull Request merge公式仕様、`AGENTS.md`、`CONTRIBUTING.md`、`docs/development-workflow.md`。
+- 補足（2026-12-01）: merge方式（`Create a merge commit`）、squash / rebase、auto-mergeの扱いは維持する。merge承認者の条件は、DEC-071の条件をすべて満たす通常のPull Requestに限り、Dotの判断へ変更した。
 
 ## DEC-060: 今後のcommitにGitHub noreply emailを使用する
 
@@ -1187,6 +1188,15 @@ Notion DEC-069が「今回のHuman Approvalの範囲外」とした項目であ�
 - `MOBILE_UI_DESIGN_DETAILS = PENDING_TECHNICAL_DESIGN`
 - `MOBILE_UI_IMPLEMENTATION = NOT_COMPLETE`
 - `S5_D4_BACKEND_SCOPE = UNCHANGED`（Notion DEC-069の記載）
+
+## DEC-071: 通常のPull Requestのmerge判断をDotへ委任する
+
+- 日付: 2026-12-01（repositoryへの反映日）
+- 状態: 採用
+- 決定内容: 承認済み仕様の範囲内で行う通常の実装修正・不具合修正は、仕様・設計からの逸脱なし、実装担当と独立したcode review完了、必須testと最新HEADのCI成功、未解決のreview指摘・品質blockerなし、必要なNative QA等の受入条件充足、防御限定のsecurity差分監査で未対応の懸念なし、の6条件をすべて満たした場合、Dotが追加の人間確認なしでmergeを判断・実行できる。merge方式は `Create a merge commit` とする。新しいUI/UX機能・挙動、承認済み仕様・設計の変更、security上の懸念・risk受容・対応方針、その他既存の承認範囲を超える変更は、一朗の判断を必要とする。force push、`main`への直接commit / push、auto-merge、未review・CI未完了でのmerge、未承認の仕様変更、既存の作業・証跡の破壊は引き続き行わない。詳細は`docs/development-workflow.md`「Dotへの通常merge判断の委任」を正とする。
+- 決定理由: 承認済み仕様の範囲内の通常修正について、独立review、CI、Native QA、security差分監査を条件にmerge判断を委任し、仕様変更・security判断・承認範囲外の変更だけを一朗の判断に集中させるため。
+- 旧方針: DEC-059により、すべてのPull Requestのmergeに人間の明示承認を必要とし、どのagentもmerge承認者にならないとしていた。
+- 根拠: 一朗の承認（承認日時の記録は本repository外）。本決定をrepositoryへ反映するPull Request自体はDotの通常merge対象に含めず、一朗が別途承認してmergeする。
 
 ## 要確認・次workへ引き継ぐ項目
 

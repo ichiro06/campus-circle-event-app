@@ -52,7 +52,7 @@ Notion を読めない環境（クラウドセッションで Notion connector �
 - stage は対象パスを明示し、`git add -A` / `git add .` を使わない。
 - ユーザーの未コミット変更・未追跡ファイルを破棄・上書きしない。
 - force push、`reset --hard`、`git clean`、履歴書き換えは明示的な許可なしに行わない。
-- merge はユーザーの明示的な指示なしに行わない。merge 方式・auto-merge は AGENTS.md に従う。
+- merge はユーザーの明示的な指示なしに行わない。merge 方式・auto-merge・Dot への通常merge判断の委任は AGENTS.md と `docs/development-workflow.md` に従う。
 - Codex と同じ worktree・同じ変更を同時に編集しない。
 - クラウドセッションの commit author email が AGENTS.md の noreply 規則を満たすかは未確認。
 
