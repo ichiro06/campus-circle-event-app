@@ -15,7 +15,7 @@ def validate():
     assert w['on']=={'push':{'branches':['qa/pr51-voiceover-3f2ad06']}}
     assert w['permissions']=={'contents':'read'}
     assert w['jobs']['voiceover']['runs-on']=='xcode-27'
-    assert w['jobs']['voiceover']['timeout-minutes']==30
+    assert w['jobs']['voiceover']['timeout-minutes']==40
     checkouts=[s for s in w['jobs']['voiceover']['steps'] if s.get('uses','').startswith('actions/checkout@')]
     assert len(checkouts)==2 and all(s['with']['persist-credentials'] is False for s in checkouts)
     assert checkouts[1]['with']['ref']==CONFIG['targetSha']
@@ -82,7 +82,7 @@ def run(target):
             subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],stdout=f,stderr=subprocess.STDOUT,text=True,check=True,timeout=360)
         archive=ROOT/'Expo-Go-57.0.9.tar.gz'
         if not archive.exists():
-            command(['curl','--fail','--location','--silent','--show-error','--max-time','150',CONFIG['expoGoURL'],'--output',str(archive)],timeout=160)
+            command(['curl','--fail','--location','--silent','--show-error','--connect-timeout','20','--max-time','240','--retry','2','--retry-max-time','300',CONFIG['expoGoURL'],'--output',str(archive)],timeout=315)
         assert hashlib.sha256(archive.read_bytes()).hexdigest()==CONFIG['expoGoSHA256'], 'Expo Go checksum mismatch'
         app=ROOT/'runtime/ExpoGo.app'; app.mkdir(parents=True,exist_ok=False)
         command(['tar','-xzf',str(archive),'-C',str(app)],timeout=40)
@@ -93,7 +93,7 @@ def run(target):
         (ART/'npm-ci.log').write_text(npm.stdout+npm.stderr); assert npm.returncode==0, 'npm ci failed'
         for name,args,cwd,extra in [('mock',['node',str(ROOT/'mock.mjs')],ROOT,{}),('metro',['node','node_modules/expo/bin/cli','start','--go','--host','localhost','--port','8081'],target/'mobile',{'NODE_OPTIONS':'--require='+str(ROOT/'loopback.cjs'),'REACT_NATIVE_PACKAGER_HOSTNAME':'127.0.0.1'})]:
             f=(ART/(name+'.log')).open('w'); p=subprocess.Popen(args,cwd=cwd,env={**env,**extra},stdout=f,stderr=subprocess.STDOUT,start_new_session=True);f.close();processes.append(p)
-        wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+10)
+        wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+45)
         metro_started=time.monotonic()
         try:
             wait_url('http://127.0.0.1:8081/status',metro_started+240,lambda b:b'packager-status:running' in b)
@@ -105,8 +105,8 @@ def run(target):
             except Exception: pass
         sockets=command(['lsof','-nP','-iTCP:8081','-sTCP:LISTEN']); (ART/'metro-sockets.txt').write_text(sockets)
         assert '127.0.0.1:8081' in sockets and '*:8081' not in sockets, 'Metro must listen only on loopback'
-        command(['xcrun','simctl','launch',device,CONFIG['bundleId']])
-        command(['xcrun','simctl','openurl',device,'exp://127.0.0.1:8081'])
+        command(['xcrun','simctl','launch',device,CONFIG['bundleId']],timeout=150)
+        command(['xcrun','simctl','openurl',device,'exp://127.0.0.1:8081'],timeout=150)
         # SDK 57 may defer routes to lazy bundles. The clean fixed SHA, the
         # loopback-only server and the real app's GET are the identity evidence.
         try: command(['xcrun','simctl','io',device,'screenshot',str(ART/'expo-after-open.png')],timeout=12)

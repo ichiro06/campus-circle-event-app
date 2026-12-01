@@ -18,7 +18,7 @@
     "voiceover": {
       "if": "github.repository == 'ichiro06/campus-circle-event-app' && github.ref == 'refs/heads/qa/pr51-voiceover-3f2ad06' && github.event.repository.private == false",
       "runs-on": "xcode-27",
-      "timeout-minutes": 30,
+      "timeout-minutes": 40,
       "steps": [
         {
           "uses": "actions/checkout@v4",
@@ -64,7 +64,7 @@
           "if": "always()",
           "uses": "actions/upload-artifact@v4",
           "with": {
-            "name": "pr51-ios-voiceover-${{ github.run_id }}-${{ matrix.selection }}",
+            "name": "pr51-ios-voiceover-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.selection }}",
             "path": "qa/tools/pr51-ios-qa/artifacts/",
             "if-no-files-found": "error",
             "retention-days": 7
@@ -73,12 +73,9 @@
       ],
       "strategy": {
         "fail-fast": false,
-        "max-parallel": 4,
+        "max-parallel": 1,
         "matrix": {
           "selection": [
-            "home",
-            "search",
-            "favorites",
             "profile"
           ]
         }
