@@ -46,14 +46,20 @@ jobs:
           printf '%s\n' "$tools_bin" "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          SDKIMAGE='system-images;android-35;google_apis_playstore;x86_64'
-          if ! test -d "$ANDROID_HOME/system-images/android-35/google_apis_playstore/x86_64"; then
+          SDKIMAGE='system-images;android-35;google_apis;x86_64'
+          if ! test -d "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"; then
             sdkmanager --install "$SDKIMAGE" > evidence/sdkmanager.log 2>&1 || { cat evidence/sdkmanager.log; exit 1; }
           fi
           export ANDROID_USER_HOME="$RUNNER_TEMP/pr51-android-home"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           unset ANDROID_SDK_HOME ANDROID_EMULATOR_HOME
           mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android/avd"
+          adb kill-server || true
+          if ! test -f "$HOME/.android/adbkey"; then adb keygen "$HOME/.android/adbkey"; fi
+          install -m 600 "$HOME/.android/adbkey" "$ANDROID_USER_HOME/adbkey"
+          install -m 644 "$HOME/.android/adbkey.pub" "$ANDROID_USER_HOME/adbkey.pub"
+          export ADB_VENDOR_KEYS="$ANDROID_USER_HOME/adbkey"
+          adb start-server
           echo no | avdmanager create avd --force -n pr51qa -k "$SDKIMAGE" -d pixel_8 -p "$ANDROID_AVD_HOME/pr51qa.avd"
           avdmanager list avd | tee evidence/avdmanager.log
           if ! test -f "$ANDROID_AVD_HOME/pr51qa.ini"; then
