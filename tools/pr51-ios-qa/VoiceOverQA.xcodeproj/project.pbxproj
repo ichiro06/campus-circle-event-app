@@ -1,0 +1,191 @@
+// !$*UTF8*$!
+{
+  "archiveVersion" = 1;
+  "classes" = {
+  };
+  "objectVersion" = 56;
+  "objects" = {
+    "000000000000000000000001" = {
+      "isa" = "PBXProject";
+      "attributes" = {
+        "BuildIndependentTargetsInParallel" = "NO";
+        "LastUpgradeCheck" = "2700";
+        "TargetAttributes" = {
+          "000000000000000000000003" = {
+            "TestTargetID" = "000000000000000000000002";
+          };
+        };
+      };
+      "buildConfigurationList" = "000000000000000000000014";
+      "compatibilityVersion" = "Xcode 14.0";
+      "developmentRegion" = "en";
+      "hasScannedForEncodings" = 0;
+      "knownRegions" = ("en", "ja", "Base");
+      "mainGroup" = "000000000000000000000004";
+      "productRefGroup" = "000000000000000000000005";
+      "projectDirPath" = "";
+      "projectRoot" = "";
+      "targets" = ("000000000000000000000002", "000000000000000000000003");
+    };
+    "000000000000000000000002" = {
+      "isa" = "PBXNativeTarget";
+      "buildConfigurationList" = "000000000000000000000015";
+      "buildPhases" = ("00000000000000000000000A", "00000000000000000000000C");
+      "buildRules" = ();
+      "dependencies" = ();
+      "name" = "QAHost";
+      "productName" = "QAHost";
+      "productReference" = "000000000000000000000008";
+      "productType" = "com.apple.product-type.application";
+    };
+    "000000000000000000000003" = {
+      "isa" = "PBXNativeTarget";
+      "buildConfigurationList" = "000000000000000000000016";
+      "buildPhases" = ("00000000000000000000000B", "00000000000000000000000D");
+      "buildRules" = ();
+      "dependencies" = ("000000000000000000000012");
+      "name" = "VoiceOverUITests";
+      "productName" = "VoiceOverUITests";
+      "productReference" = "000000000000000000000009";
+      "productType" = "com.apple.product-type.bundle.ui-testing";
+    };
+    "000000000000000000000004" = {
+      "isa" = "PBXGroup";
+      "children" = ("000000000000000000000006", "000000000000000000000007", "000000000000000000000005");
+      "sourceTree" = "<group>";
+    };
+    "000000000000000000000005" = {
+      "isa" = "PBXGroup";
+      "children" = ("000000000000000000000008", "000000000000000000000009");
+      "name" = "Products";
+      "sourceTree" = "<group>";
+    };
+    "000000000000000000000006" = {
+      "isa" = "PBXFileReference";
+      "lastKnownFileType" = "sourcecode.swift";
+      "path" = "QAHost/AppDelegate.swift";
+      "sourceTree" = "<group>";
+    };
+    "000000000000000000000007" = {
+      "isa" = "PBXFileReference";
+      "lastKnownFileType" = "sourcecode.swift";
+      "path" = "VoiceOverUITests/PR51VoiceOverTests.swift";
+      "sourceTree" = "<group>";
+    };
+    "000000000000000000000008" = {
+      "isa" = "PBXFileReference";
+      "explicitFileType" = "wrapper.application";
+      "includeInIndex" = 0;
+      "path" = "QAHost.app";
+      "sourceTree" = "BUILT_PRODUCTS_DIR";
+    };
+    "000000000000000000000009" = {
+      "isa" = "PBXFileReference";
+      "explicitFileType" = "wrapper.cfbundle";
+      "includeInIndex" = 0;
+      "path" = "VoiceOverUITests.xctest";
+      "sourceTree" = "BUILT_PRODUCTS_DIR";
+    };
+    "00000000000000000000000A" = {
+      "isa" = "PBXSourcesBuildPhase";
+      "buildActionMask" = 2147483647;
+      "files" = ("00000000000000000000000E");
+      "runOnlyForDeploymentPostprocessing" = 0;
+    };
+    "00000000000000000000000B" = {
+      "isa" = "PBXSourcesBuildPhase";
+      "buildActionMask" = 2147483647;
+      "files" = ("00000000000000000000000F");
+      "runOnlyForDeploymentPostprocessing" = 0;
+    };
+    "00000000000000000000000C" = {
+      "isa" = "PBXFrameworksBuildPhase";
+      "buildActionMask" = 2147483647;
+      "files" = ();
+      "runOnlyForDeploymentPostprocessing" = 0;
+    };
+    "00000000000000000000000D" = {
+      "isa" = "PBXFrameworksBuildPhase";
+      "buildActionMask" = 2147483647;
+      "files" = ();
+      "runOnlyForDeploymentPostprocessing" = 0;
+    };
+    "00000000000000000000000E" = {
+      "isa" = "PBXBuildFile";
+      "fileRef" = "000000000000000000000006";
+    };
+    "00000000000000000000000F" = {
+      "isa" = "PBXBuildFile";
+      "fileRef" = "000000000000000000000007";
+    };
+    "000000000000000000000011" = {
+      "isa" = "PBXContainerItemProxy";
+      "containerPortal" = "000000000000000000000001";
+      "proxyType" = 1;
+      "remoteGlobalIDString" = "000000000000000000000002";
+      "remoteInfo" = "QAHost";
+    };
+    "000000000000000000000012" = {
+      "isa" = "PBXTargetDependency";
+      "target" = "000000000000000000000002";
+      "targetProxy" = "000000000000000000000011";
+    };
+    "000000000000000000000014" = {
+      "isa" = "XCConfigurationList";
+      "buildConfigurations" = ("000000000000000000000017");
+      "defaultConfigurationIsVisible" = 0;
+      "defaultConfigurationName" = "Debug";
+    };
+    "000000000000000000000015" = {
+      "isa" = "XCConfigurationList";
+      "buildConfigurations" = ("000000000000000000000018");
+      "defaultConfigurationIsVisible" = 0;
+      "defaultConfigurationName" = "Debug";
+    };
+    "000000000000000000000016" = {
+      "isa" = "XCConfigurationList";
+      "buildConfigurations" = ("000000000000000000000019");
+      "defaultConfigurationIsVisible" = 0;
+      "defaultConfigurationName" = "Debug";
+    };
+    "000000000000000000000017" = {
+      "isa" = "XCBuildConfiguration";
+      "name" = "Debug";
+      "buildSettings" = {
+        "SDKROOT" = "iphonesimulator";
+        "IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
+        "SWIFT_VERSION" = "5.0";
+        "CODE_SIGNING_ALLOWED" = "NO";
+        "TARGETED_DEVICE_FAMILY" = "1";
+        "SWIFT_OPTIMIZATION_LEVEL" = "-Onone";
+        "DEBUG_INFORMATION_FORMAT" = "dwarf";
+        "ENABLE_TESTABILITY" = "YES";
+        "CLANG_ENABLE_MODULES" = "YES";
+      };
+    };
+    "000000000000000000000018" = {
+      "isa" = "XCBuildConfiguration";
+      "name" = "Debug";
+      "buildSettings" = {
+        "PRODUCT_NAME" = "$(TARGET_NAME)";
+        "PRODUCT_BUNDLE_IDENTIFIER" = "local.houkuru.pr51.qahost";
+        "GENERATE_INFOPLIST_FILE" = "YES";
+        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation" = "YES";
+        "INFOPLIST_KEY_UILaunchScreen_Generation" = "YES";
+        "SUPPORTED_PLATFORMS" = "iphonesimulator";
+      };
+    };
+    "000000000000000000000019" = {
+      "isa" = "XCBuildConfiguration";
+      "name" = "Debug";
+      "buildSettings" = {
+        "PRODUCT_NAME" = "$(TARGET_NAME)";
+        "PRODUCT_BUNDLE_IDENTIFIER" = "local.houkuru.pr51.voiceovertests";
+        "GENERATE_INFOPLIST_FILE" = "YES";
+        "TEST_TARGET_NAME" = "QAHost";
+        "SUPPORTED_PLATFORMS" = "iphonesimulator";
+      };
+    };
+  };
+  "rootObject" = "000000000000000000000001";
+}

@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Only --validate is permitted locally. --run refuses non-GitHub macOS runners."""
+import argparse, hashlib, json, os, pathlib, plistlib, re, signal, subprocess, sys, tarfile, time, urllib.request
+ROOT = pathlib.Path(__file__).resolve().parent
+CONFIG = json.loads((ROOT / 'config.json').read_text())
+ART = ROOT / 'artifacts'
+
+def command(args, *, cwd=ROOT, timeout=60, env=None):
+    return subprocess.run(args, cwd=cwd, env=env, check=True, capture_output=True, text=True, timeout=timeout).stdout
+
+def validate():
+    import ast, xml.etree.ElementTree as ET
+    ast.parse((ROOT/'run.py').read_text())
+    w=json.loads((ROOT/'workflow/pr51-ios-voiceover.yml').read_text())
+    assert w['on']=={'push':{'branches':['qa/pr51-voiceover-3f2ad06']}}
+    assert w['permissions']=={'contents':'read'}
+    assert w['jobs']['voiceover']['runs-on']=='xcode-27'
+    assert w['jobs']['voiceover']['timeout-minutes']==30
+    checkouts=[s for s in w['jobs']['voiceover']['steps'] if s.get('uses','').startswith('actions/checkout@')]
+    assert len(checkouts)==2 and all(s['with']['persist-credentials'] is False for s in checkouts)
+    assert checkouts[1]['with']['ref']==CONFIG['targetSha']
+    assert 'pull_request' not in w['on']
+    ET.parse(ROOT/'VoiceOverQA.xcodeproj/xcshareddata/xcschemes/VoiceOverQA.xcscheme')
+    command(['plutil','-lint',str(ROOT/'VoiceOverQA.xcodeproj/project.pbxproj')])
+    command(['node','--check',str(ROOT/'mock.mjs')]); command(['node','--check',str(ROOT/'loopback.cjs')])
+    cache=ROOT/'.validation-cache'; cache.mkdir(exist_ok=True)
+    for p in [ROOT/'QAHost/AppDelegate.swift',ROOT/'VoiceOverUITests/PR51VoiceOverTests.swift']:
+        command(['swiftc','-frontend','-parse','-module-cache-path',str(cache),str(p)])
+    return {'status':'LOCAL_SYNTAX_PASS','scope':'JSON/YAML structure, project plist/scheme, Node syntax, Swift parse only', 'xcode27Typecheck':'UNVERIFIED','voiceOver':'UNVERIFIED'}
+
+def fetch(url, timeout=15):
+    with urllib.request.urlopen(url,timeout=timeout) as r: return r.read()
+
+def wait_url(url, deadline, predicate=lambda b:True):
+    while time.monotonic()<deadline:
+        try:
+            b=fetch(url,timeout=2)
+            if predicate(b): return b
+        except Exception: pass
+        time.sleep(0.5)
+    raise RuntimeError('bounded readiness timeout: '+url)
+
+def run(target):
+    ART.mkdir(exist_ok=True)
+    result={'status':'BLOCKED','targetSHA':CONFIG['targetSha'],'humanAudioListening':'UNVERIFIED'}
+    processes=[]; device=None
+    try:
+        assert os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('RUNNER_OS')=='macOS', 'only disposable GitHub macOS runner allowed'
+        assert os.getenv('GITHUB_REPOSITORY_VISIBILITY')=='public', 'standard public-repository runner required'
+        assert command(['node','--version']).startswith('v24.'), 'Node 24 required'
+        version=command(['xcodebuild','-version']); assert re.search(r'Xcode 27\.',version), 'Xcode 27 required'
+        assert command(['git','rev-parse','HEAD'],cwd=target).strip()==CONFIG['targetSha'], 'wrong product SHA'
+        assert command(['git','status','--porcelain','--untracked-files=normal'],cwd=target).strip()=='', 'product checkout must be clean'
+        assert json.loads((target/'mobile/package.json').read_text())['dependencies']['expo'].startswith('~57.'), 'SDK mismatch'
+        env={k:v for k,v in os.environ.items() if k in ['PATH','HOME','TMPDIR','DEVELOPER_DIR','LANG','LC_ALL','USER','LOGNAME','SHELL']}
+        env.update({'CI':'1','EXPO_NO_TELEMETRY':'1','EXPO_NO_DOTENV':'1','EXPO_OFFLINE':'1','EXPO_PUBLIC_API_BASE_URL':'http://127.0.0.1:8799'})
+        (ART/'environment.json').write_text(json.dumps({'xcode':version,'swVers':command(['sw_vers']),'node':command(['node','--version']),'runnerImage':os.getenv('ImageVersion'),'config':CONFIG},indent=2))
+        for name in ['mobile/src/app/(tabs)/_layout.tsx','mobile/package-lock.json']:
+            result.setdefault('sourceHashes',{})[name]=hashlib.sha256((target/name).read_bytes()).hexdigest()
+        runtime_data=json.loads(command(['xcrun','simctl','list','runtimes','--json']))
+        runtimes=[x for x in runtime_data['runtimes'] if x.get('isAvailable') and x.get('version','').startswith('27.') and 'iOS' in x['name']]
+        assert runtimes, 'iOS 27 simulator runtime missing'
+        types=json.loads(command(['xcrun','simctl','list','devicetypes','--json']))['devicetypes']
+        kind=next(x['identifier'] for x in types if x['name']=='iPhone 17')
+        device=command(['xcrun','simctl','create','PR51-VoiceOver-QA',kind,runtimes[-1]['identifier']]).strip()
+        result['simulator']={'udid':device,'runtime':runtimes[-1]['identifier']}
+        command(['xcrun','simctl','boot',device]); command(['xcrun','simctl','bootstatus',device,'-b'],timeout=120)
+        archive=ROOT/'Expo-Go-57.0.9.tar.gz'
+        if not archive.exists():
+            command(['curl','--fail','--location','--silent','--show-error','--max-time','150',CONFIG['expoGoURL'],'--output',str(archive)],timeout=160)
+        assert hashlib.sha256(archive.read_bytes()).hexdigest()==CONFIG['expoGoSHA256'], 'Expo Go checksum mismatch'
+        app=ROOT/'runtime/ExpoGo.app'; app.mkdir(parents=True,exist_ok=False)
+        command(['tar','-xzf',str(archive),'-C',str(app)],timeout=40)
+        info=plistlib.loads((app/'Info.plist').read_bytes())
+        assert info['CFBundleIdentifier']==CONFIG['bundleId'] and info['CFBundleShortVersionString']==CONFIG['expoGoVersion'] and info.get('DTPlatformName')=='iphonesimulator', 'wrong Expo Go simulator app'
+        command(['xcrun','simctl','install',device,str(app)],timeout=60)
+        npm=subprocess.run(['npm','ci','--no-audit','--no-fund'],cwd=target/'mobile',env=env,capture_output=True,text=True,timeout=300)
+        (ART/'npm-ci.log').write_text(npm.stdout+npm.stderr); assert npm.returncode==0, 'npm ci failed'
+        for name,args,cwd,extra in [('mock',['node',str(ROOT/'mock.mjs')],ROOT,{}),('metro',['node','node_modules/expo/bin/cli','start','--go','--host','localhost','--offline','--port','8081'],target/'mobile',{'NODE_OPTIONS':'--require='+str(ROOT/'loopback.cjs'),'REACT_NATIVE_PACKAGER_HOSTNAME':'127.0.0.1'})]:
+            f=(ART/(name+'.log')).open('w'); p=subprocess.Popen(args,cwd=cwd,env={**env,**extra},stdout=f,stderr=subprocess.STDOUT,start_new_session=True);f.close();processes.append(p)
+        wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+10)
+        wait_url('http://127.0.0.1:8081/status',time.monotonic()+90,lambda b:b'packager-status:running' in b)
+        bundle=fetch('http://127.0.0.1:8081/node_modules/expo-router/entry.bundle?platform=ios&dev=true&minify=false',timeout=180)
+        assert b'tab-icon-' in bundle, 'fixed product icon wrapper missing from Metro bundle'
+        result['servedBundleSHA256']=hashlib.sha256(bundle).hexdigest(); del bundle
+        sockets=command(['lsof','-nP','-iTCP:8081','-sTCP:LISTEN']); (ART/'metro-sockets.txt').write_text(sockets)
+        assert '127.0.0.1:8081' in sockets and '*:8081' not in sockets, 'Metro must listen only on loopback'
+        command(['xcrun','simctl','launch',device,CONFIG['bundleId']])
+        command(['xcrun','simctl','openurl',device,'exp://127.0.0.1:8081'])
+        wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+100,lambda b:any(x['path']=='/api/v1/circles' for x in json.loads(b)['requests']))
+        args=['xcodebuild','test','-project',str(ROOT/'VoiceOverQA.xcodeproj'),'-scheme','VoiceOverQA','-destination','platform=iOS Simulator,id='+device,'-destination-timeout','60','-derivedDataPath',str(ROOT/'derived-data'),'-resultBundlePath',str(ART/'VoiceOver.xcresult'),'-parallel-testing-enabled','NO','-test-timeouts-enabled','YES','-default-test-execution-time-allowance','180','-maximum-test-execution-time-allowance','180','CODE_SIGNING_ALLOWED=NO']
+        test=subprocess.run(args,env=env,capture_output=True,text=True,timeout=600)
+        log=test.stdout+test.stderr; (ART/'xcodebuild.log').write_text(log)
+        reports=[]
+        for line in log.splitlines():
+            if 'VOQA_REPORT_JSON=' in line:
+                try: reports.append(json.JSONDecoder().raw_decode(line.split('VOQA_REPORT_JSON=',1)[1])[0])
+                except ValueError: pass
+        assert reports, 'no real VoiceOver service report; build/service/launch failure'
+        evidence=reports[-1]; result.update(evidence)
+        if test.returncode!=0 and result['status']=='PASS': result.update(status='BLOCKED',reason='xcodebuild failed despite speech report')
+        assert command(['git','diff','--name-only','HEAD'],cwd=target).strip()=='', 'tracked product source changed during QA'
+        (ART/'mock-status.json').write_bytes(fetch('http://127.0.0.1:8799/__qa/status'))
+    except Exception as e:
+        result.update(status='BLOCKED',reason=str(e))
+    finally:
+        for p in processes:
+            try: os.killpg(p.pid,signal.SIGTERM); p.wait(timeout=5)
+            except Exception: pass
+        if device:
+            for verb in ['shutdown','delete']:
+                try: command(['xcrun','simctl',verb,device],timeout=25)
+                except Exception: pass
+        (ART/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+        print(json.dumps(result,ensure_ascii=False))
+    return 0 if result['status']=='PASS' else 1
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(); group=p.add_mutually_exclusive_group(required=True); group.add_argument('--validate',action='store_true');group.add_argument('--run',action='store_true');p.add_argument('--target',type=pathlib.Path);a=p.parse_args()
+    if a.validate:
+        outcome=validate(); (ROOT/'LOCAL-VALIDATION.json').write_text(json.dumps(outcome,indent=2)+'\n'); print(json.dumps(outcome))
+    else:
+        if a.target is None: p.error('--run requires --target')
+        sys.exit(run(a.target.resolve()))

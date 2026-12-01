@@ -1,0 +1,25 @@
+{
+  "targetRepo": "ichiro06/campus-circle-event-app",
+  "targetSha": "3f2ad06be82c7c8166c295b57fb3be1e1cbf9146",
+  "baseSha": "d34e4792d5d50ba64aa22b4fe523026ef842e7b1",
+  "expoGoURL": "https://github.com/expo/expo-go-releases/releases/download/Expo-Go-57.0.9/Expo-Go-57.0.9.tar.gz",
+  "expoGoSHA256": "faff18034c9f3504ea4786f07350efab604610c61cfcabd0f2191fc4416a7614",
+  "expoGoVersion": "57.0.9",
+  "bundleId": "host.exp.Exponent",
+  "sdk": "57.0.0",
+  "archivePlist": [
+    {
+      "path": "./Info.plist",
+      "bundleId": "host.exp.Exponent",
+      "version": "57.0.9",
+      "sdkVersions": null
+    }
+  ],
+  "archivePlatform": {
+    "DTPlatformName": "iphonesimulator",
+    "CFBundleSupportedPlatforms": [
+      "iPhoneSimulator"
+    ],
+    "DTSDKName": "iphonesimulator26.4"
+  }
+}

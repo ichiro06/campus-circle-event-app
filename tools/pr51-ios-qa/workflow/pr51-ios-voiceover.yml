@@ -1,0 +1,75 @@
+{
+  "name": "PR51 one-shot iOS VoiceOver QA (independent)",
+  "on": {
+    "push": {
+      "branches": [
+        "qa/pr51-voiceover-3f2ad06"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "pr51-voiceover-qa",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "voiceover": {
+      "if": "github.repository == 'ichiro06/campus-circle-event-app' && github.ref == 'refs/heads/qa/pr51-voiceover-3f2ad06' && github.event.repository.private == false",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "path": "qa",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "ichiro06/campus-circle-event-app",
+            "ref": "3f2ad06be82c7c8166c295b57fb3be1e1cbf9146",
+            "path": "target",
+            "persist-credentials": false
+          }
+        },
+        {
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": "24"
+          }
+        },
+        {
+          "name": "Validate package entry point",
+          "run": "python3 qa/tools/pr51-ios-qa/run.py --validate"
+        },
+        {
+          "name": "Independent real Expo Go VoiceOver QA",
+          "env": {
+            "GITHUB_REPOSITORY_VISIBILITY": "${{ github.event.repository.visibility }}"
+          },
+          "run": "python3 qa/tools/pr51-ios-qa/run.py --run --target \"$GITHUB_WORKSPACE/target\""
+        },
+        {
+          "name": "Classify an incomplete setup as BLOCKED",
+          "if": "always()",
+          "run": "python3 - <<'PY'\nimport json,pathlib\np=pathlib.Path('qa/tools/pr51-ios-qa/artifacts/result.json'); p.parent.mkdir(parents=True,exist_ok=True)\nif not p.exists(): p.write_text(json.dumps({'status':'BLOCKED','reason':'setup/validation did not produce a VoiceOver result','humanAudioListening':'UNVERIFIED'})+'\\n')\nprint(p.read_text())\nPY"
+        },
+        {
+          "name": "Retain result even on BLOCKED/FAIL",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "pr51-ios-voiceover-${{ github.run_id }}",
+            "path": "qa/tools/pr51-ios-qa/artifacts/",
+            "if-no-files-found": "error",
+            "retention-days": 7
+          }
+        }
+      ]
+    }
+  }
+}
