@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import type { ColorValue } from "react-native";
+import { View, type ColorValue } from "react-native";
 
 export const TAB_ROUTES = [
   { name: "index", title: "ホーム" },
@@ -45,6 +45,13 @@ export const TAB_ICONS = {
 function createTabIcon(routeName: TabRouteName) {
   // The tab label already names the destination, so the icon stays decorative
   // and the screen reader announces the tab only once.
+  //
+  // The accessibility props sit on a plain View rather than on SymbolView:
+  // the Android SymbolView renders a View and a Material Symbols glyph Text
+  // and does not pass these props on, so the glyph could join the tab's
+  // spoken label. collapsable={false} keeps this host View on Android so the
+  // setting is not optimised away. Only the icon is hidden; the tab button
+  // keeps its role, label and selected state.
   function TabIcon({
     color,
     focused,
@@ -55,20 +62,26 @@ function createTabIcon(routeName: TabRouteName) {
     size: number;
   }) {
     return (
-      <SymbolView
+      <View
         accessibilityElementsHidden
+        accessible={false}
+        collapsable={false}
         importantForAccessibility="no-hide-descendants"
-        name={TAB_ICONS[routeName][focused ? "selected" : "default"]}
-        size={size}
-        tintColor={color}
-      />
+        testID={`tab-icon-${routeName}-${focused ? "selected" : "default"}`}
+      >
+        <SymbolView
+          name={TAB_ICONS[routeName][focused ? "selected" : "default"]}
+          size={size}
+          tintColor={color}
+        />
+      </View>
     );
   }
   return TabIcon;
 }
 
 // Created once so the tab bar does not remount the icons on every render.
-const TAB_BAR_ICONS = {
+export const TAB_BAR_ICONS = {
   index: createTabIcon("index"),
   search: createTabIcon("search"),
   favorites: createTabIcon("favorites"),

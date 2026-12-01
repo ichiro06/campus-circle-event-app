@@ -1,5 +1,7 @@
-import { render } from "@testing-library/react-native";
+import { render, screen, within } from "@testing-library/react-native";
 import { useLocalSearchParams } from "expo-router";
+import { renderRouter } from "expo-router/testing-library";
+import { Platform, View } from "react-native";
 
 import {
   circleId,
@@ -10,7 +12,7 @@ import {
 } from "../test-support/circles";
 import { renderWithApi } from "../test-support/render";
 
-import { TAB_ICONS, TAB_ROUTES } from "../src/app/(tabs)/_layout";
+import TabsLayout, { TAB_BAR_ICONS, TAB_ICONS, TAB_ROUTES } from "../src/app/(tabs)/_layout";
 import FavoritesScreen from "../src/app/(tabs)/favorites";
 import HomeScreen from "../src/app/(tabs)/index";
 import MyPageScreen from "../src/app/(tabs)/me";
@@ -26,6 +28,33 @@ jest.mock("expo-router", () => {
     useLocalSearchParams: jest.fn(),
   };
 });
+
+// Jest resolves expo-symbols to its iOS implementation. While a test sets
+// Platform.OS to "android", render the package's real Android implementation
+// instead: a View holding a Material Symbols glyph Text, which ignores the
+// accessibility props given to SymbolView.
+jest.mock("expo-symbols", () => {
+  const actual = jest.requireActual("expo-symbols");
+  // The package exports map hides build/SymbolView.js, so load it by path.
+  const android = jest.requireActual("../node_modules/expo-symbols/build/SymbolView.js");
+  const { Platform: MockPlatform } = jest.requireActual("react-native");
+  const { createElement: mockCreateElement } = jest.requireActual("react");
+
+  return {
+    ...actual,
+    SymbolView: (props: object) =>
+      mockCreateElement(
+        MockPlatform.OS === "android" ? android.SymbolView : actual.SymbolView,
+        props,
+      ),
+  };
+});
+
+// The Android SymbolView imports `./utils`, which Jest resolves to the iOS
+// no-op. Give it the Android font helper so the glyph renders as on Android.
+jest.mock("../node_modules/expo-symbols/build/utils.ios.js", () =>
+  jest.requireActual("../node_modules/expo-symbols/build/utils.js"),
+);
 
 const mockUseLocalSearchParams = useLocalSearchParams as jest.Mock;
 
@@ -103,5 +132,163 @@ describe("mobile navigation shell", () => {
 
     expect(await detail.findByText("テストサークル1")).toBeTruthy();
     expect(getCircle.mock.calls[0]?.[0]).toBe(circleId(1));
+  });
+});
+
+const TAB_APP = {
+  "(tabs)/_layout": TabsLayout,
+  "(tabs)/index": () => <View />,
+  "(tabs)/search": () => <View />,
+  "(tabs)/favorites": () => <View />,
+  "(tabs)/me": () => <View />,
+};
+
+const { androidSymbolToString } = jest.requireActual<{
+  androidSymbolToString: (name: string) => string;
+}>("../node_modules/expo-symbols/build/android/index.js");
+
+type HostElement = ReturnType<typeof screen.getByTestId>;
+
+const ANDROID_GLYPHS = {
+  index: androidSymbolToString("home"),
+  search: androidSymbolToString("search"),
+  favorites: androidSymbolToString("favorite"),
+  me: androidSymbolToString("person"),
+};
+
+function symbolIn(wrapper: HostElement) {
+  const [symbol] = wrapper.children;
+
+  if (typeof symbol === "string" || symbol === undefined) {
+    throw new Error("the tab icon wrapper has no symbol");
+  }
+
+  return symbol;
+}
+
+function expectDecorative(wrapper: HostElement) {
+  expect(wrapper.props).toMatchObject({
+    accessibilityElementsHidden: true,
+    accessible: false,
+    collapsable: false,
+    importantForAccessibility: "no-hide-descendants",
+  });
+}
+
+describe("bottom tab icons in the real tab bar", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it("connects an outline and a selected icon to each of the four tabs", async () => {
+    await renderRouter(TAB_APP);
+
+    TAB_ROUTES.forEach(({ name, title }, index) => {
+      const tab = screen.getByRole("button", {
+        name: `${title}, tab, ${index + 1} of ${TAB_ROUTES.length}`,
+      });
+
+      expect(within(tab).getByText(title)).toBeOnTheScreen();
+
+      for (const variant of ["default", "selected"] as const) {
+        const wrapper = within(tab).getByTestId(`tab-icon-${name}-${variant}`, {
+          includeHiddenElements: true,
+        });
+
+        expect(symbolIn(wrapper).props.name).toBe(TAB_ICONS[name][variant].ios);
+      }
+    });
+  });
+
+  it.each(TAB_ROUTES.map(({ name }) => name))(
+    "switches the %s icon with focus and passes on color and size",
+    async (name) => {
+      const TabIcon = TAB_BAR_ICONS[name];
+
+      for (const focused of [false, true]) {
+        const variant = focused ? "selected" : "default";
+        await render(<TabIcon color="#123456" focused={focused} size={21} />);
+
+        const wrapper = screen.getByTestId(`tab-icon-${name}-${variant}`, {
+          includeHiddenElements: true,
+        });
+        expectDecorative(wrapper);
+        expect(symbolIn(wrapper).props).toMatchObject({
+          name: TAB_ICONS[name][variant].ios,
+          size: 21,
+          tintColor: "#123456",
+        });
+      }
+    },
+  );
+
+  it("uses the expected iOS variants for unselected and selected tabs", () => {
+    const names = TAB_ROUTES.map(({ name }) => [
+      TAB_ICONS[name].default.ios,
+      TAB_ICONS[name].selected.ios,
+    ]);
+
+    expect(names).toEqual([
+      ["house", "house.fill"],
+      ["magnifyingglass", "magnifyingglass"],
+      ["heart", "heart.fill"],
+      ["person", "person.fill"],
+    ]);
+  });
+
+  it("hides the Android glyphs but keeps each tab's label and selected state", async () => {
+    // Babel inlines process.env.EXPO_OS, so the tab bar keeps its iOS
+    // accessibilityLabel here; the Android label is checked on an Emulator.
+    jest.replaceProperty(Platform, "OS", "android");
+    await renderRouter(TAB_APP);
+
+    for (const { name, title } of TAB_ROUTES) {
+      const glyphs = await screen.findAllByText(ANDROID_GLYPHS[name], {
+        includeHiddenElements: true,
+      });
+      // Rendered once for the selected and once for the unselected layer.
+      expect(glyphs).toHaveLength(2);
+      expect(screen.queryByText(ANDROID_GLYPHS[name])).toBeNull();
+
+      const [tab] = screen
+        .getAllByRole("button")
+        .filter((button) => within(button).queryByText(title) !== null);
+      expect(tab.props.accessibilityState).toEqual({ selected: name === "index" });
+      // Only the label is left for a screen reader to read inside the tab.
+      expect(within(tab).getAllByText(/.+/u).map((text) => text.props.children)).toEqual([
+        title,
+      ]);
+
+      for (const variant of ["default", "selected"] as const) {
+        const wrapper = within(tab).getByTestId(`tab-icon-${name}-${variant}`, {
+          includeHiddenElements: true,
+        });
+        expectDecorative(wrapper);
+        expect(
+          within(wrapper).getByText(ANDROID_GLYPHS[name], { includeHiddenElements: true }),
+        ).toBeTruthy();
+      }
+    }
+  });
+
+  it("draws the Android outline glyph with the tab color and size in both states", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+
+    for (const { name } of TAB_ROUTES) {
+      const TabIcon = TAB_BAR_ICONS[name];
+
+      for (const focused of [false, true]) {
+        await render(<TabIcon color="#654321" focused={focused} size={24} />);
+
+        const glyph = await screen.findByText(ANDROID_GLYPHS[name], {
+          includeHiddenElements: true,
+        });
+        expect(TAB_ICONS[name][focused ? "selected" : "default"].android).toBe(
+          TAB_ICONS[name].default.android,
+        );
+        expect(glyph.props.style).toMatchObject({ color: "#654321", fontSize: 24 });
+      }
+    }
   });
 });
