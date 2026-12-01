@@ -16,7 +16,7 @@ def validate():
     assert w['permissions']=={'contents':'read'}
     assert w['jobs']['voiceover']['runs-on']=='xcode-27'
     assert w['jobs']['voiceover']['timeout-minutes']==55
-    assert w['jobs']['voiceover']['strategy']['matrix']['selection']==['profile']
+    assert w['jobs']['voiceover']['strategy']['matrix']['selection']==['home', 'search', 'favorites', 'profile']
     checkouts=[s for s in w['jobs']['voiceover']['steps'] if s.get('uses','').startswith('actions/checkout@')]
     assert len(checkouts)==2 and all(s['with']['persist-credentials'] is False for s in checkouts)
     assert checkouts[1]['with']['ref']==CONFIG['targetSha']
