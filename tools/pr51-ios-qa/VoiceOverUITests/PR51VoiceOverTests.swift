@@ -83,9 +83,35 @@ import XCUIAutomation
             for label in ["Continue", "続ける"] {
                 if app.buttons[label].waitForExistence(timeout: 2) { app.buttons[label].tap() }
             }
-            guard titles.allSatisfy({ tab($0).waitForExistence(timeout: 75) }) else {
-                throw Stop.blocked("actual Expo Go did not expose four product tab buttons")
+            let tabDeadline = Date().addingTimeInterval(90)
+            var toolsDismissed = false
+            var tabsReady = false
+            while Date() < tabDeadline {
+                let all = app.descendants(matching: .any)
+                let source = all.matching(NSPredicate(format: "label == %@", "Source code explorer")).firstMatch
+                let info = all.matching(NSPredicate(format: "label == %@", "Copy system info")).firstMatch
+                if !toolsDismissed && source.exists && info.exists {
+                    print("VOQA_STAGE=dismiss Expo Go tools panel")
+                    let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Dismiss", "閉じる", "xmark"])).firstMatch
+                    if close.exists && close.isHittable {
+                        close.tap()
+                    } else {
+                        // Known iPhone 17 portrait screenshot: the close control is
+                        // at (0.915, 0.111). Only act with both verified panel markers.
+                        app.coordinate(withNormalizedOffset: CGVector(dx: 0.915, dy: 0.111)).tap()
+                    }
+                    toolsDismissed = true
+                }
+                if titles.allSatisfy({ tab($0).exists && tab($0).isHittable }) {
+                    tabsReady = true
+                    break
+                }
+                Thread.sleep(forTimeInterval: 0.5)
             }
+            guard tabsReady else {
+                throw Stop.blocked("actual Expo Go did not expose four hittable product tabs")
+            }
+            print("VOQA_STAGE=four product tabs hittable")
             let vo = XCUIDevice.shared.voiceOverService
             defer { try? vo.disable() }
             for selectedTitle in titles {
@@ -97,7 +123,9 @@ import XCUIAutomation
                     throw Stop.failed("tab selected trait did not change")
                 }
                 for t in titles { try check(tab(t).isSelected == (t == selectedTitle), "selected traits disagree") }
+                print("VOQA_STAGE=enable VoiceOver for " + selectedTitle)
                 try vo.enable()
+                print("VOQA_STAGE=VoiceOver enabled for " + selectedTitle)
                 var output = try vo.currentSpeech()
                 var found = false
                 // Find the first TAB, avoiding identically named page headings.

@@ -107,8 +107,9 @@ def run(target):
         try: command(['xcrun','simctl','io',device,'screenshot',str(ART/'expo-after-open.png')],timeout=12)
         except Exception: pass
         args=['xcodebuild','test','-project',str(ROOT/'VoiceOverQA.xcodeproj'),'-scheme','VoiceOverQA','-destination','platform=iOS Simulator,id='+device,'-destination-timeout','60','-derivedDataPath',str(ROOT/'derived-data'),'-resultBundlePath',str(ART/'VoiceOver.xcresult'),'-parallel-testing-enabled','NO','-test-timeouts-enabled','YES','-default-test-execution-time-allowance','360','-maximum-test-execution-time-allowance','360','CODE_SIGNING_ALLOWED=NO']
-        test=subprocess.run(args,env=env,capture_output=True,text=True,timeout=600)
-        log=test.stdout+test.stderr; (ART/'xcodebuild.log').write_text(log)
+        with (ART/'xcodebuild.log').open('w') as trace:
+            test=subprocess.run(args,env=env,stdout=trace,stderr=subprocess.STDOUT,text=True,timeout=600)
+        log=(ART/'xcodebuild.log').read_text(errors='replace')
         reports=[]
         for line in log.splitlines():
             if 'VOQA_REPORT_JSON=' in line:
