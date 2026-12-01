@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { View, type ColorValue } from "react-native";
+import { Image, Platform, View, type ColorValue, type ImageSourcePropType } from "react-native";
 
 export const TAB_ROUTES = [
   { name: "index", title: "ホーム" },
@@ -17,8 +17,8 @@ type TabRouteName = (typeof TAB_ROUTES)[number]["name"];
  *
  * Unselected tabs use the outline icon. On iOS the selected tab switches to the
  * filled variant where SF Symbols has one; `magnifyingglass` has none. The
- * Material Symbols font that expo-symbols bundles is outline-only, so Android
- * keeps the outline icon when selected.
+ * Android font that expo-symbols bundles is outline-only. Selected Android tabs
+ * therefore use small local Material Symbols assets with the same view box.
  */
 export const TAB_ICONS = {
   index: {
@@ -41,6 +41,15 @@ export const TAB_ICONS = {
   TabRouteName,
   Record<"default" | "selected", SymbolViewProps["name"]>
 >;
+
+// Google's search symbol is identical with FILL=0 and FILL=1. Use its heavier
+// weight when selected so selection is still visible without relying on color.
+export const ANDROID_SELECTED_TAB_ICONS = {
+  index: require("../../assets/tab-icons/android/home-filled.png"),
+  search: require("../../assets/tab-icons/android/search-bold.png"),
+  favorites: require("../../assets/tab-icons/android/favorite-filled.png"),
+  me: require("../../assets/tab-icons/android/person-filled.png"),
+} satisfies Record<TabRouteName, ImageSourcePropType>;
 
 function createTabIcon(routeName: TabRouteName) {
   // The tab label already names the destination, so the icon stays decorative
@@ -69,11 +78,21 @@ function createTabIcon(routeName: TabRouteName) {
         importantForAccessibility="no-hide-descendants"
         testID={`tab-icon-${routeName}-${focused ? "selected" : "default"}`}
       >
-        <SymbolView
-          name={TAB_ICONS[routeName][focused ? "selected" : "default"]}
-          size={size}
-          tintColor={color}
-        />
+        {Platform.OS === "android" && focused ? (
+          <Image
+            source={ANDROID_SELECTED_TAB_ICONS[routeName]}
+            style={{ width: size, height: size, tintColor: color }}
+            resizeMode="contain"
+            testID="android-selected-tab-image"
+            resizeMethod="scale"
+          />
+        ) : (
+          <SymbolView
+            name={TAB_ICONS[routeName][focused ? "selected" : "default"]}
+            size={size}
+            tintColor={color}
+          />
+        )}
       </View>
     );
   }

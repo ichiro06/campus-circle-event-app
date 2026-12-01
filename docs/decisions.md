@@ -1204,12 +1204,12 @@ Notion DEC-069が「今回のHuman Approvalの範囲外」とした項目であ�
 - 依存追加: なし。`expo-symbols`（MIT）と、その依存である`@expo-google-fonts/material-symbols`を使う。`mobile/package.json`と`mobile/package-lock.json`は変更しない。
 - 両platform対応: iOSはOS内蔵のSF Symbolsを使う。AndroidはMaterial Symbolsのfont（400Regular）をアプリに同梱して表示する。
 - アプリサイズ: Androidではfont 1ファイル（`node_modules`上で約1.1MB）が加わる。実際のbuildでの増加量は未計測である。
-- 保守: タブのアイコン名は`mobile/src/app/(tabs)/_layout.tsx`の`TAB_ICONS`で管理する。
+- 保守: 通常のタブアイコンは `TAB_ICONS`、選択中の Android 素材は `ANDROID_SELECTED_TAB_ICONS` で管理する。素材の出典とライセンスは [`mobile/src/assets/tab-icons/android/README.md`](../mobile/src/assets/tab-icons/android/README.md) に記録する。
 
 ### 実装状態と未決事項（事実の記録）
 
 - iOS: 選択中はホーム`house.fill`、お気に入り`heart.fill`、マイページ`person.fill`を使う。検索の`magnifyingglass`はSF Symbolsに塗りのvariantがないため、選択中も同じアイコンを使う。
-- Android: `expo-symbols`が同梱するMaterial Symbolsのfontは線（outline）のみのstatic fontで、塗りのglyphを持たない（font fileにvariation axisがないことを確認）。このため、Androidの選択中のタブは線アイコンのまま、色とlabelで選択を示す。Androidで塗りのアイコンを表示するには別のfontまたは依存が必要であり、その採否は未決である。
+- Android（2026-12-01、一朗の承認）: 未選択の線アイコンには従来どおり `expo-symbols` を使う。選択中のホーム・お気に入り・マイページは Google 公式の Material Symbols Outlined の塗り（`FILL=1`）素材をローカル画像として使う。検索は `FILL=0` と `FILL=1` が同じ形のため、選択中のみ公式の太線（`wght=700`）で区別する。依存追加やネットワーク取得はなく、色・読み上げ・選択状態は既存のタブで維持する。
 - 4タブ以外の画面・componentでどのsymbolを使うかは、本Decisionでは決めない。
 - DEC-069のLiquid Glassをtab barへ適用するかは、DEC-069の後続技術設計事項のままである。本Decisionは変更しない。
 - iOS Simulator・Android Emulator・実機での表示確認は、PR #51作成時点で未実施である。

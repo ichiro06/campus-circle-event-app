@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react-native";
 import { useLocalSearchParams } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
-import { Platform, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 
 import {
   circleId,
@@ -12,7 +12,12 @@ import {
 } from "../test-support/circles";
 import { renderWithApi } from "../test-support/render";
 
-import TabsLayout, { TAB_BAR_ICONS, TAB_ICONS, TAB_ROUTES } from "../src/app/(tabs)/_layout";
+import TabsLayout, {
+  ANDROID_SELECTED_TAB_ICONS,
+  TAB_BAR_ICONS,
+  TAB_ICONS,
+  TAB_ROUTES,
+} from "../src/app/(tabs)/_layout";
 import FavoritesScreen from "../src/app/(tabs)/favorites";
 import HomeScreen from "../src/app/(tabs)/index";
 import MyPageScreen from "../src/app/(tabs)/me";
@@ -247,8 +252,8 @@ describe("bottom tab icons in the real tab bar", () => {
       const glyphs = await screen.findAllByText(ANDROID_GLYPHS[name], {
         includeHiddenElements: true,
       });
-      // Rendered once for the selected and once for the unselected layer.
-      expect(glyphs).toHaveLength(2);
+      // Only the unselected layer renders the outline font glyph.
+      expect(glyphs).toHaveLength(1);
       expect(screen.queryByText(ANDROID_GLYPHS[name])).toBeNull();
 
       const [tab] = screen
@@ -265,14 +270,21 @@ describe("bottom tab icons in the real tab bar", () => {
           includeHiddenElements: true,
         });
         expectDecorative(wrapper);
-        expect(
-          within(wrapper).getByText(ANDROID_GLYPHS[name], { includeHiddenElements: true }),
-        ).toBeTruthy();
+        if (variant === "default") {
+          expect(
+            within(wrapper).getByText(ANDROID_GLYPHS[name], { includeHiddenElements: true }),
+          ).toBeTruthy();
+          expect(within(wrapper).queryByTestId("android-selected-tab-image", { includeHiddenElements: true })).toBeNull();
+        } else {
+          expect(within(wrapper).getByTestId("android-selected-tab-image", { includeHiddenElements: true }).props.source).toBe(
+            ANDROID_SELECTED_TAB_ICONS[name],
+          );
+        }
       }
     }
   });
 
-  it("draws the Android outline glyph with the tab color and size in both states", async () => {
+  it("uses the native outline glyph or selected Android asset with the tab's color and size", async () => {
     jest.replaceProperty(Platform, "OS", "android");
 
     for (const { name } of TAB_ROUTES) {
@@ -281,13 +293,23 @@ describe("bottom tab icons in the real tab bar", () => {
       for (const focused of [false, true]) {
         await render(<TabIcon color="#654321" focused={focused} size={24} />);
 
-        const glyph = await screen.findByText(ANDROID_GLYPHS[name], {
+        const wrapper = screen.getByTestId(`tab-icon-${name}-${focused ? "selected" : "default"}`, {
           includeHiddenElements: true,
         });
-        expect(TAB_ICONS[name][focused ? "selected" : "default"].android).toBe(
-          TAB_ICONS[name].default.android,
-        );
-        expect(glyph.props.style).toMatchObject({ color: "#654321", fontSize: 24 });
+        expectDecorative(wrapper);
+        if (focused) {
+          const image = within(wrapper).getByTestId("android-selected-tab-image", { includeHiddenElements: true });
+          expect(image.props.source).toBe(ANDROID_SELECTED_TAB_ICONS[name]);
+          expect(StyleSheet.flatten(image.props.style)).toMatchObject({
+            width: 24, height: 24, tintColor: "#654321",
+          });
+          expect(within(wrapper).queryByText(ANDROID_GLYPHS[name], { includeHiddenElements: true })).toBeNull();
+        } else {
+          const glyph = await within(wrapper).findByText(ANDROID_GLYPHS[name], {
+            includeHiddenElements: true,
+          });
+          expect(glyph.props.style).toMatchObject({ color: "#654321", fontSize: 24 });
+        }
       }
     }
   });
