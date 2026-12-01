@@ -56,11 +56,13 @@ import XCUIAutomation
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
             for host in hosts {
-                let dialog = host.alerts.containing(.staticText, NSPredicate(format: "label CONTAINS %@ AND (label BEGINSWITH %@ OR label CONTAINS %@)", "Expo Go", "Open in", "開きますか")).firstMatch
-                guard dialog.exists else { continue }
-                for action in ["Open", "開く"] where dialog.buttons[action].exists {
-                    dialog.buttons[action].tap()
-                    return
+                let linkTitle = NSPredicate(format: "label CONTAINS %@ AND (label BEGINSWITH %@ OR label CONTAINS %@)", "Expo Go", "Open in", "開きますか")
+                for dialog in host.alerts.allElementsBoundByIndex {
+                    guard dialog.staticTexts.matching(linkTitle).firstMatch.exists else { continue }
+                    for action in ["Open", "開く"] where dialog.buttons[action].exists {
+                        dialog.buttons[action].tap()
+                        return
+                    }
                 }
             }
             if tab(titles[0]).exists { return }
