@@ -104,6 +104,7 @@ jobs:
           adb shell monkey -p host.exp.exponent -c android.intent.category.LAUNCHER 1
           adb shell am start -W -a android.intent.action.VIEW -d exp://127.0.0.1:8081 -p host.exp.exponent
           python3 qa/tools/pr51-android-qa/check.py
+          python3 qa/tools/pr51-android-qa/talkback.py
       - name: Retain emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
