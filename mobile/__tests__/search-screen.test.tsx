@@ -62,6 +62,45 @@ describe("SearchScreen", () => {
     jest.useRealTimers();
   });
 
+
+  it("offers a catalog tag on confirmed zero results, replaces filters and restores the original conditions", async () => {
+    const { api, listCircles, listTags } = createMockApi();
+    listTags.mockResolvedValue(makeTagResponse({ items: [makeTag(1), makeTag(2)] }));
+    listCircles.mockResolvedValue(makeListResponse({ items: [], totalCount: 0 }));
+    await renderWithApi(<SearchScreen />, api);
+    await fireEvent.press(await screen.findByRole("checkbox", { name: "テストタグ1" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "公認" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "部活" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "お気に入り数順" }));
+    await typeKeyword("軽音");
+    await settleDebounce();
+    const suggestion = await screen.findByRole("button", { name: "「テストタグ2」だけで検索" });
+    expect(screen.getByRole("button", { name: "検索条件を見直す" })).toBeTruthy();
+    expect(screen.getByText("選択すると現在の条件を解除し、そのタグだけで検索します")).toBeTruthy();
+    await fireEvent.press(suggestion);
+    await waitFor(() => expect(lastQuery(listCircles)).toEqual({
+      sort: "most_favorited", tagId: [tagId(2)],
+    }));
+    await fireEvent.press(screen.getByRole("button", { name: "直前の検索条件に戻す" }));
+    await waitFor(() => expect(lastQuery(listCircles)).toEqual({
+      sort: "most_favorited", q: "軽音", officialStatus: ["official"],
+      circleType: ["club"], tagId: [tagId(1)],
+    }));
+    expect(screen.queryByRole("button", { name: "直前の検索条件に戻す" })).toBeNull();
+  });
+
+  it("keeps the main zero-result actions when the catalog fails, and hides only suggestions", async () => {
+    const { api, listCircles, listTags } = createMockApi();
+    listTags.mockRejectedValue(networkFailure());
+    listCircles.mockResolvedValue(makeListResponse({ items: [], totalCount: 0 }));
+    await renderWithApi(<SearchScreen />, api);
+    await screen.findByText("タグを読み込めませんでした");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "公認" }));
+    expect(await screen.findByRole("button", { name: "検索条件を見直す" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "検索条件をすべて解除" })).toBeTruthy();
+    expect(screen.queryByText("タグから探し直す")).toBeNull();
+  });
+
   it("starts with the unfiltered newest list", async () => {
     const { api, listCircles } = createMockApi();
     listCircles.mockResolvedValue(makeListResponse({ items: [makeCircle(1)] }));
@@ -185,7 +224,7 @@ describe("SearchScreen", () => {
     expect(await screen.findByText("条件に合うサークルが見つかりません")).toBeTruthy();
     expect(screen.getByText("該当 0 件")).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole("button", { name: "検索条件を解除" }));
+    await fireEvent.press(screen.getByRole("button", { name: "検索条件をすべて解除" }));
 
     expect(await screen.findByText("テストサークル1")).toBeTruthy();
     expect(lastQuery(listCircles)).toEqual({ sort: "newest" });
@@ -439,7 +478,7 @@ describe("SearchScreen tag filter", () => {
     await fireEvent.press(await screen.findByRole("checkbox", { name: "テストタグ1" }));
 
     expect(await screen.findByText("条件に合うサークルが見つかりません")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "検索条件を解除" }));
+    await fireEvent.press(screen.getByRole("button", { name: "検索条件をすべて解除" }));
 
     expect(await screen.findByText("テストサークル1")).toBeTruthy();
     expect(lastQuery(listCircles)).toEqual({ sort: "newest" });
