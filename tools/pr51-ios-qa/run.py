@@ -107,8 +107,12 @@ def run(target):
         try: command(['xcrun','simctl','io',device,'screenshot',str(ART/'expo-after-open.png')],timeout=12)
         except Exception: pass
         args=['xcodebuild','test','-project',str(ROOT/'VoiceOverQA.xcodeproj'),'-scheme','VoiceOverQA','-destination','platform=iOS Simulator,id='+device,'-destination-timeout','60','-derivedDataPath',str(ROOT/'derived-data'),'-resultBundlePath',str(ART/'VoiceOver.xcresult'),'-parallel-testing-enabled','NO','-test-timeouts-enabled','YES','-default-test-execution-time-allowance','360','-maximum-test-execution-time-allowance','360','CODE_SIGNING_ALLOWED=NO']
+        code=None
         with (ART/'xcodebuild.log').open('w') as trace:
-            test=subprocess.run(args,env=env,stdout=trace,stderr=subprocess.STDOUT,text=True,timeout=600)
+            try:
+                code=subprocess.run(args,env=env,stdout=trace,stderr=subprocess.STDOUT,text=True,timeout=780).returncode
+            except subprocess.TimeoutExpired:
+                result['xcodeProcessTimedOut']=True
         log=(ART/'xcodebuild.log').read_text(errors='replace')
         reports=[]
         for line in log.splitlines():
@@ -117,7 +121,7 @@ def run(target):
                 except ValueError: pass
         assert reports, 'no real VoiceOver service report; build/service/launch failure'
         evidence=reports[-1]; result.update(evidence)
-        if test.returncode!=0 and result['status']=='PASS': result.update(status='BLOCKED',reason='xcodebuild failed despite speech report')
+        if code!=0 and result['status']=='PASS': result.update(status='BLOCKED',reason='xcodebuild failed despite speech report')
         assert command(['git','diff','--name-only','HEAD'],cwd=target).strip()=='', 'tracked product source changed during QA'
         if result['status']=='PASS':
             assert evidence.get('testedBundleId')==CONFIG['bundleId'] and evidence.get('targetSHA')==CONFIG['targetSha']

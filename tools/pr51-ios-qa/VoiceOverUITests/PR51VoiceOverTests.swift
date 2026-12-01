@@ -126,7 +126,18 @@ import XCUIAutomation
                 print("VOQA_STAGE=enable VoiceOver for " + selectedTitle)
                 try vo.enable()
                 print("VOQA_STAGE=VoiceOver enabled for " + selectedTitle)
-                var output = try vo.currentSpeech()
+                // Enabling can leave no spoken focus yet. Establish focus by
+                // using a real VoiceOver navigation command before measuring.
+                var output: XCUIVoiceOverService.Output
+                do {
+                    print("VOQA_STAGE=move VoiceOver focus forward")
+                    output = try vo.moveForward()
+                } catch {
+                    let ns = error as NSError
+                    guard ns.domain == "com.apple.xctest.voiceoverservice", ns.code == 3 else { throw error }
+                    print("VOQA_STAGE=no speech on forward, try backward once")
+                    output = try vo.moveBackward()
+                }
                 var found = false
                 // Find the first TAB, avoiding identically named page headings.
                 for step in 0..<60 {
