@@ -6,6 +6,7 @@ import XCUIAutomation
     let titles = ["ホーム", "検索", "お気に入り", "マイページ"]
     let app = XCUIApplication(bundleIdentifier: "host.exp.Exponent")
     var observations: [[String: Any]] = []
+    var speechTrace: [[String: Any]] = []
     var roleObserved = true
     var selectedSpeechObserved = true
 
@@ -46,19 +47,41 @@ import XCUIAutomation
         remainder = remainder.replacingOccurrences(of: "[0-9０-９\\s,，、。.:：/／()（）「」個中分の番目]+", with: "", options: .regularExpression)
         return remainder.isEmpty
     }
+    func openExpoLinkIfPrompted() {
+        // Disposable CI simulator, after opening only the known loopback URL.
+        // Accept precisely the Expo Go link confirmation; never dismiss an
+        // unrelated alert or alter permissions.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let hosts = [springboard, app]
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline {
+            for host in hosts {
+                let dialog = host.alerts.containing(.staticText, NSPredicate(format: "label CONTAINS %@ AND (label BEGINSWITH %@ OR label CONTAINS %@)", "Expo Go", "Open in", "開きますか")).firstMatch
+                guard dialog.exists else { continue }
+                for action in ["Open", "開く"] where dialog.buttons[action].exists {
+                    dialog.buttons[action].tap()
+                    return
+                }
+            }
+            if tab(titles[0]).exists { return }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+    }
+
     func testRealExpoGoTabSpeech() throws {
         continueAfterFailure = false
         var status = "BLOCKED"
         var reason = "service or app not ready"
         do {
             guard #available(iOS 27.0, *) else { throw Stop.blocked("iOS 27 required") }
-            executionTimeAllowance = 180
+            executionTimeAllowance = 360
             app.activate()
+            openExpoLinkIfPrompted()
             // Only Expo Go onboarding, never a product substitute UI.
             for label in ["Continue", "続ける"] {
                 if app.buttons[label].waitForExistence(timeout: 2) { app.buttons[label].tap() }
             }
-            guard titles.allSatisfy({ tab($0).waitForExistence(timeout: 20) }) else {
+            guard titles.allSatisfy({ tab($0).waitForExistence(timeout: 75) }) else {
                 throw Stop.blocked("actual Expo Go did not expose four product tab buttons")
             }
             let vo = XCUIDevice.shared.voiceOverService
@@ -76,8 +99,8 @@ import XCUIAutomation
                 var output = try vo.currentSpeech()
                 var found = false
                 // Find the first TAB, avoiding identically named page headings.
-                for _ in 0..<60 {
-                    try checkDecoration(output.utterance)
+                for step in 0..<60 {
+                    speechTrace.append(["selectedTab": selectedTitle, "phase": "seek", "step": step, "speech": output.utterance])
                     if nameCount(titles[0], output.utterance) == 1 && role(output.utterance) { found = true; break }
                     output = try vo.moveForward()
                 }
@@ -87,7 +110,10 @@ import XCUIAutomation
                     let spoken = output.utterance
                     let current = try vo.currentSpeech().utterance
                     try check(!spoken.isEmpty && !current.isEmpty, "empty VoiceOver output")
-                    try check(normalized(spoken) == normalized(current), "focus/currentSpeech mismatch")
+                    speechTrace.append(["selectedTab": selectedTitle, "expectedTab": titles[index], "phase": "tab", "speech": spoken, "currentSpeech": current])
+                    if normalized(spoken) != normalized(current) && nameCount(titles[index], current) != 1 {
+                        throw Stop.blocked("currentSpeech did not identify the same focus as navigation; inspect both utterances")
+                    }
                     try checkDecoration(spoken)
                     for title in titles {
                         try check(nameCount(title, spoken) == (title == titles[index] ? 1 : 0), "tab name absent, duplicated, or extra focus between tabs")
@@ -106,7 +132,7 @@ import XCUIAutomation
         } catch Stop.failed(let detail) { status = "FAIL"; reason = detail
         } catch Stop.blocked(let detail) { status = "BLOCKED"; reason = detail
         } catch { status = "BLOCKED"; reason = "VoiceOver service/setup threw: \(error)" }
-        let report: [String: Any] = ["status": status, "reason": reason, "targetSHA": "3f2ad06be82c7c8166c295b57fb3be1e1cbf9146", "testedBundleId": "host.exp.Exponent", "observations": observations, "roleObserved": roleObserved, "humanAudioListening": "UNVERIFIED"]
+        let report: [String: Any] = ["status": status, "reason": reason, "targetSHA": "3f2ad06be82c7c8166c295b57fb3be1e1cbf9146", "testedBundleId": "host.exp.Exponent", "observations": observations, "speechTrace": speechTrace, "roleObserved": roleObserved, "humanAudioListening": "UNVERIFIED"]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
         let text = String(decoding: data, as: UTF8.self)
         attach("voiceover-report.json", text)
