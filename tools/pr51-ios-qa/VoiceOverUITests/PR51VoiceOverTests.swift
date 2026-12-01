@@ -79,15 +79,23 @@ import XCUIAutomation
             executionTimeAllowance = 360
             app.activate()
             openExpoLinkIfPrompted()
-            // Only Expo Go onboarding, never a product substitute UI.
-            for label in ["Continue", "続ける"] {
-                if app.buttons[label].waitForExistence(timeout: 2) { app.buttons[label].tap() }
-            }
-            let tabDeadline = Date().addingTimeInterval(90)
+            // Both Expo Go overlays can arrive late after a cold Metro bundle.
+            let tabDeadline = Date().addingTimeInterval(180)
+            var onboardingDismissed = false
             var toolsDismissed = false
             var tabsReady = false
             while Date() < tabDeadline {
                 let all = app.descendants(matching: .any)
+                let tour = all.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "This is the developer menu.")).firstMatch
+                if !onboardingDismissed && tour.exists {
+                    let next = app.buttons["Continue"]
+                    if next.exists && next.isHittable {
+                        print("VOQA_STAGE=dismiss Expo Go developer menu onboarding")
+                        next.tap()
+                        onboardingDismissed = true
+                        continue
+                    }
+                }
                 let source = all.matching(NSPredicate(format: "label == %@", "Source code explorer")).firstMatch
                 let info = all.matching(NSPredicate(format: "label == %@", "Copy system info")).firstMatch
                 if !toolsDismissed && source.exists && info.exists {
