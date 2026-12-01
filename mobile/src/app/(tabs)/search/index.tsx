@@ -1,6 +1,8 @@
 import { router } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
+  type FlatList,
   Pressable,
   StyleSheet,
   Text,
@@ -20,6 +22,7 @@ import {
 } from "@/circles/tag-selection";
 import type {
   CircleListFilters,
+  CircleListItem,
   CircleSort,
   CircleType,
   OfficialStatus,
@@ -62,7 +65,33 @@ function inOrder<Value>(
   return options.filter((option) => selected.includes(option));
 }
 
+type SearchSnapshot = {
+  keyword: string;
+  sort: CircleSort;
+  officialStatuses: OfficialStatus[];
+  circleTypes: CircleType[];
+  tags: PublicTag[];
+};
+
+function SearchAction({ label, onPress, primary = false }: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.clear, primary && styles.primaryAction]}
+    >
+      <Text style={[styles.clearLabel, primary && styles.primaryActionLabel]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export default function SearchScreen() {
+  const listRef = useRef<FlatList<CircleListItem>>(null);
+  const [previousSearch, setPreviousSearch] = useState<SearchSnapshot | null>(null);
   const [draftKeyword, setDraftKeyword] = useState("");
   const [keyword, setKeyword] = useState("");
   const [sort, setSort] = useState<CircleSort>("newest");
@@ -134,6 +163,7 @@ export default function SearchScreen() {
   };
 
   const clearConditions = useCallback(() => {
+    setPreviousSearch(null);
     setDraftKeyword("");
     setKeyword("");
     setOfficialStatuses([]);
@@ -141,17 +171,67 @@ export default function SearchScreen() {
     setSelectedTags([]);
   }, []);
 
+  const reviewConditions = () => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+    AccessibilityInfo.announceForAccessibility("検索条件を見直してください");
+  };
+
+  const retryWithTag = (tag: PublicTag) => {
+    if (!keyword && officialStatuses.length === 0 && circleTypes.length === 0
+      && selectedTags.length === 1 && selectedTags[0]?.id === tag.id) {
+      circles.refresh();
+      return;
+    }
+    // One in-memory undo, discarded on a deliberate new edit or screen unmount.
+    setPreviousSearch({ keyword, sort, officialStatuses, circleTypes, tags: selectedTags });
+    setDraftKeyword("");
+    setKeyword("");
+    setOfficialStatuses([]);
+    setCircleTypes([]);
+    setSelectedTags([tag]);
+  };
+
+  const restoreSearch = () => {
+    if (!previousSearch) return;
+    setDraftKeyword(previousSearch.keyword);
+    setKeyword(previousSearch.keyword);
+    setSort(previousSearch.sort);
+    setOfficialStatuses(previousSearch.officialStatuses);
+    setCircleTypes(previousSearch.circleTypes);
+    setSelectedTags(previousSearch.tags);
+    setPreviousSearch(null);
+  };
+
+  const confirmedEmpty =
+    circles.lastUpdatedAt !== null && !circles.isRefreshing && draftKeyword.trim() === keyword;
+
   return (
     <CircleListView
+      listRef={listRef}
       circles={listWithTagRefresh}
       emptyState={
         hasConditions ? (
-          <EmptyState
-            actionLabel="検索条件を解除"
-            description="キーワードや絞り込み条件を減らして、もう一度お試しください。"
-            onAction={clearConditions}
-            title="条件に合うサークルが見つかりません"
-          />
+          confirmedEmpty ? (
+            <View style={styles.emptyActions}>
+              <EmptyState
+                description="キーワードや絞り込み条件を減らして、もう一度お試しください。"
+                title="条件に合うサークルが見つかりません"
+              />
+              <SearchAction label="検索条件を見直す" onPress={reviewConditions} primary />
+              <SearchAction label="検索条件をすべて解除" onPress={clearConditions} />
+              {publicTags.status === "ready" && publicTags.tags.length > 0 ? (
+                <View style={styles.tagSuggestions}>
+                  <Text accessibilityRole="header" style={styles.groupLabel}>タグから探し直す</Text>
+                  <Text style={styles.hint}>選択すると現在の条件を解除し、そのタグだけで検索します</Text>
+                  <View style={styles.chips}>
+                    {publicTags.tags.map((tag) => (
+                      <SearchAction key={tag.id} label={`「${tag.name}」だけで検索`} onPress={() => retryWithTag(tag)} />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          ) : <View />
         ) : (
           <EmptyState
             actionLabel="再読み込み"
@@ -171,7 +251,10 @@ export default function SearchScreen() {
               accessibilityLabel="キーワード検索"
               autoCapitalize="none"
               autoCorrect={false}
-              onChangeText={setDraftKeyword}
+              onChangeText={(value) => {
+                setPreviousSearch(null);
+                setDraftKeyword(value);
+              }}
               onSubmitEditing={() => commitKeyword(draftKeyword)}
               placeholder="サークル名・活動内容・大学名など"
               placeholderTextColor={colors.textSubtle}
@@ -184,6 +267,7 @@ export default function SearchScreen() {
                 accessibilityLabel="入力を消去"
                 accessibilityRole="button"
                 onPress={() => {
+                  setPreviousSearch(null);
                   setDraftKeyword("");
                   setKeyword("");
                 }}
@@ -194,13 +278,21 @@ export default function SearchScreen() {
             ) : null}
           </View>
 
+          {previousSearch ? (
+            <SearchAction label="直前の検索条件に戻す" onPress={restoreSearch} />
+          ) : null}
+
           <Text style={styles.groupLabel}>並び替え</Text>
           <View accessibilityRole="radiogroup" style={styles.chips}>
             {SORT_OPTIONS.map((option) => (
               <ChoiceChip
                 key={option.value}
                 label={option.label}
-                onPress={() => setSort(option.value)}
+                onPress={() => {
+                  if (sort === option.value) return;
+                  setPreviousSearch(null);
+                  setSort(option.value);
+                }}
                 role="radio"
                 selected={sort === option.value}
               />
@@ -213,9 +305,10 @@ export default function SearchScreen() {
               <ChoiceChip
                 key={option}
                 label={OFFICIAL_STATUS_LABELS[option]}
-                onPress={() =>
-                  setOfficialStatuses((current) => toggle(current, option))
-                }
+                onPress={() => {
+                  setPreviousSearch(null);
+                  setOfficialStatuses((current) => toggle(current, option));
+                }}
                 role="checkbox"
                 selected={officialStatuses.includes(option)}
               />
@@ -228,7 +321,10 @@ export default function SearchScreen() {
               <ChoiceChip
                 key={option}
                 label={CIRCLE_TYPE_LABELS[option]}
-                onPress={() => setCircleTypes((current) => toggle(current, option))}
+                onPress={() => {
+                  setPreviousSearch(null);
+                  setCircleTypes((current) => toggle(current, option));
+                }}
                 role="checkbox"
                 selected={circleTypes.includes(option)}
               />
@@ -246,9 +342,10 @@ export default function SearchScreen() {
                   <ChoiceChip
                     key={tag.id}
                     label={tag.name}
-                    onPress={() =>
-                      setSelectedTags((current) => toggleTag(current, tag))
-                    }
+                    onPress={() => {
+                      setPreviousSearch(null);
+                      setSelectedTags((current) => toggleTag(current, tag));
+                    }}
                     role="checkbox"
                     selected={selectedTags.some((current) => current.id === tag.id)}
                   />
@@ -327,6 +424,24 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginTop: spacing.sm,
   },
+  emptyActions: {
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingBottom: spacing.md,
+  },
+  tagSuggestions: {
+    alignSelf: "stretch",
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  primaryAction: {
+    backgroundColor: colors.accent,
+    borderRadius: 8,
+    paddingHorizontal: spacing.md,
+  },
+  primaryActionLabel: { color: colors.surface },
   hint: {
     color: colors.textMuted,
     fontSize: 13,

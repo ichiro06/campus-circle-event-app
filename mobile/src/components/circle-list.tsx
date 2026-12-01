@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement } from "react";
+import { useEffect, type ReactElement, type Ref } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -27,6 +27,7 @@ export interface CircleListViewProps {
   circles: PaginatedCircles;
   /** Content above the cards, such as the screen title or the search controls. */
   header?: ReactElement;
+  listRef?: Ref<FlatList<CircleListItem>>;
   /** Shown when the request succeeded but nothing matched. */
   emptyState: ReactElement;
   onOpenCircle: (circleId: string) => void;
@@ -115,6 +116,7 @@ export function CircleListView({
   circles,
   emptyState,
   header,
+  listRef,
   onOpenCircle,
 }: CircleListViewProps) {
   const { error, items } = circles;
@@ -171,6 +173,7 @@ export function CircleListView({
           tintColor={colors.accent}
         />
       }
+      ref={listRef}
       renderItem={({ item }) => (
         <CircleCard circle={item} onPress={onOpenCircle} />
       )}
