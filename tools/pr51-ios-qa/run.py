@@ -15,7 +15,7 @@ def validate():
     assert w['on']=={'push':{'branches':['qa/pr51-voiceover-3f2ad06']}}
     assert w['permissions']=={'contents':'read'}
     assert w['jobs']['voiceover']['runs-on']=='xcode-27'
-    assert w['jobs']['voiceover']['timeout-minutes']==40
+    assert w['jobs']['voiceover']['timeout-minutes']==55
     assert w['jobs']['voiceover']['strategy']['matrix']['selection']==['profile']
     checkouts=[s for s in w['jobs']['voiceover']['steps'] if s.get('uses','').startswith('actions/checkout@')]
     assert len(checkouts)==2 and all(s['with']['persist-credentials'] is False for s in checkouts)
@@ -86,12 +86,13 @@ def run(target):
             command(['curl','--fail','--location','--silent','--show-error','--connect-timeout','20','--max-time','240','--retry','2','--retry-max-time','300',CONFIG['expoGoURL'],'--output',str(archive)],timeout=315)
         assert hashlib.sha256(archive.read_bytes()).hexdigest()==CONFIG['expoGoSHA256'], 'Expo Go checksum mismatch'
         app=ROOT/'runtime/ExpoGo.app'; app.mkdir(parents=True,exist_ok=False)
-        command(['tar','-xzf',str(archive),'-C',str(app)],timeout=40)
+        with (ART/'expo-extract.log').open('w') as extract_log:
+            subprocess.run(['tar','-xzf',str(archive),'-C',str(app)],cwd=ROOT,stdout=extract_log,stderr=subprocess.STDOUT,check=True,timeout=150)
         info=plistlib.loads((app/'Info.plist').read_bytes())
         assert info['CFBundleIdentifier']==CONFIG['bundleId'] and info['CFBundleShortVersionString']==CONFIG['expoGoVersion'] and info.get('DTPlatformName')=='iphonesimulator', 'wrong Expo Go simulator app'
-        command(['xcrun','simctl','install',device,str(app)],timeout=60)
-        npm=subprocess.run(['npm','ci','--no-audit','--no-fund'],cwd=target/'mobile',env=env,capture_output=True,text=True,timeout=300)
-        (ART/'npm-ci.log').write_text(npm.stdout+npm.stderr); assert npm.returncode==0, 'npm ci failed'
+        command(['xcrun','simctl','install',device,str(app)],timeout=150)
+        with (ART/'npm-ci.log').open('w') as npm_log:
+            subprocess.run(['npm','ci','--no-audit','--no-fund','--loglevel=http'],cwd=target/'mobile',env=env,stdout=npm_log,stderr=subprocess.STDOUT,check=True,timeout=600)
         for name,args,cwd,extra in [('mock',['node',str(ROOT/'mock.mjs')],ROOT,{}),('metro',['node','node_modules/expo/bin/cli','start','--go','--host','localhost','--port','8081'],target/'mobile',{'NODE_OPTIONS':'--require='+str(ROOT/'loopback.cjs'),'REACT_NATIVE_PACKAGER_HOSTNAME':'127.0.0.1'})]:
             f=(ART/(name+'.log')).open('w'); p=subprocess.Popen(args,cwd=cwd,env={**env,**extra},stdout=f,stderr=subprocess.STDOUT,start_new_session=True);f.close();processes.append(p)
         wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+45)

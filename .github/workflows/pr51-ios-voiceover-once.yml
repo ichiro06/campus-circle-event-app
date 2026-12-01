@@ -18,7 +18,7 @@
     "voiceover": {
       "if": "github.repository == 'ichiro06/campus-circle-event-app' && github.ref == 'refs/heads/qa/pr51-voiceover-3f2ad06' && github.event.repository.private == false",
       "runs-on": "xcode-27",
-      "timeout-minutes": 40,
+      "timeout-minutes": 55,
       "steps": [
         {
           "uses": "actions/checkout@v4",
