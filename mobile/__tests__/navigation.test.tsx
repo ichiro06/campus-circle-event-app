@@ -13,6 +13,7 @@ import {
 import { renderWithApi } from "../test-support/render";
 
 import TabsLayout, {
+  ANDROID_DEFAULT_TAB_ICONS,
   ANDROID_SELECTED_TAB_ICONS,
   TAB_BAR_ICONS,
   TAB_ICONS,
@@ -242,49 +243,45 @@ describe("bottom tab icons in the real tab bar", () => {
     ]);
   });
 
-  it("hides the Android glyphs but keeps each tab's label and selected state", async () => {
+  it("draws Android tab icons as images, leaving each tab's label as its only text", async () => {
     // Babel inlines process.env.EXPO_OS, so the tab bar keeps its iOS
     // accessibilityLabel here; the Android label is checked on an Emulator.
     jest.replaceProperty(Platform, "OS", "android");
     await renderRouter(TAB_APP);
 
     for (const { name, title } of TAB_ROUTES) {
-      const glyphs = await screen.findAllByText(ANDROID_GLYPHS[name], {
-        includeHiddenElements: true,
-      });
-      // Only the unselected layer renders the outline font glyph.
-      expect(glyphs).toHaveLength(1);
-      expect(screen.queryByText(ANDROID_GLYPHS[name])).toBeNull();
+      // No Material Symbols font glyph Text in either icon layer, hidden or not:
+      // Android copies a tab's text into the selected-state announcement.
+      expect(screen.queryAllByText(ANDROID_GLYPHS[name], { includeHiddenElements: true })).toHaveLength(0);
 
       const [tab] = screen
         .getAllByRole("button")
         .filter((button) => within(button).queryByText(title) !== null);
       expect(tab.props.accessibilityState).toEqual({ selected: name === "index" });
-      // Only the label is left for a screen reader to read inside the tab.
-      expect(within(tab).getAllByText(/.+/u).map((text) => text.props.children)).toEqual([
-        title,
-      ]);
+      expect(
+        within(tab)
+          .getAllByText(/.+/u, { includeHiddenElements: true })
+          .map((text) => text.props.children),
+      ).toEqual([title]);
 
       for (const variant of ["default", "selected"] as const) {
         const wrapper = within(tab).getByTestId(`tab-icon-${name}-${variant}`, {
           includeHiddenElements: true,
         });
         expectDecorative(wrapper);
-        if (variant === "default") {
-          expect(
-            within(wrapper).getByText(ANDROID_GLYPHS[name], { includeHiddenElements: true }),
-          ).toBeTruthy();
-          expect(within(wrapper).queryByTestId("android-selected-tab-image", { includeHiddenElements: true })).toBeNull();
-        } else {
-          expect(within(wrapper).getByTestId("android-selected-tab-image", { includeHiddenElements: true }).props.source).toBe(
-            ANDROID_SELECTED_TAB_ICONS[name],
-          );
-        }
+        const [shown, other] =
+          variant === "default"
+            ? (["android-default-tab-image", "android-selected-tab-image"] as const)
+            : (["android-selected-tab-image", "android-default-tab-image"] as const);
+        expect(within(wrapper).getByTestId(shown, { includeHiddenElements: true }).props.source).toBe(
+          (variant === "default" ? ANDROID_DEFAULT_TAB_ICONS : ANDROID_SELECTED_TAB_ICONS)[name],
+        );
+        expect(within(wrapper).queryByTestId(other, { includeHiddenElements: true })).toBeNull();
       }
     }
   });
 
-  it("uses the native outline glyph or selected Android asset with the tab's color and size", async () => {
+  it("uses the Android outline or selected asset with the tab's color and size", async () => {
     jest.replaceProperty(Platform, "OS", "android");
 
     for (const { name } of TAB_ROUTES) {
@@ -297,20 +294,25 @@ describe("bottom tab icons in the real tab bar", () => {
           includeHiddenElements: true,
         });
         expectDecorative(wrapper);
-        if (focused) {
-          const image = within(wrapper).getByTestId("android-selected-tab-image", { includeHiddenElements: true });
-          expect(image.props.source).toBe(ANDROID_SELECTED_TAB_ICONS[name]);
-          expect(StyleSheet.flatten(image.props.style)).toMatchObject({
-            width: 24, height: 24, tintColor: "#654321",
-          });
-          expect(within(wrapper).queryByText(ANDROID_GLYPHS[name], { includeHiddenElements: true })).toBeNull();
-        } else {
-          const glyph = await within(wrapper).findByText(ANDROID_GLYPHS[name], {
-            includeHiddenElements: true,
-          });
-          expect(glyph.props.style).toMatchObject({ color: "#654321", fontSize: 24 });
-        }
+        const image = within(wrapper).getByTestId(
+          focused ? "android-selected-tab-image" : "android-default-tab-image",
+          { includeHiddenElements: true },
+        );
+        expect(image.props.source).toBe(
+          (focused ? ANDROID_SELECTED_TAB_ICONS : ANDROID_DEFAULT_TAB_ICONS)[name],
+        );
+        expect(StyleSheet.flatten(image.props.style)).toMatchObject({
+          width: 24, height: 24, tintColor: "#654321",
+        });
+        expect(within(wrapper).queryByText(ANDROID_GLYPHS[name], { includeHiddenElements: true })).toBeNull();
       }
+    }
+  });
+
+  it("ships a distinct outline and selected Android asset for every tab", () => {
+    for (const { name } of TAB_ROUTES) {
+      expect(ANDROID_DEFAULT_TAB_ICONS[name]).toBeDefined();
+      expect(ANDROID_DEFAULT_TAB_ICONS[name]).not.toBe(ANDROID_SELECTED_TAB_ICONS[name]);
     }
   });
 });

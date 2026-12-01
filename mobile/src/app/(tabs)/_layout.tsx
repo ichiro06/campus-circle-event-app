@@ -16,9 +16,10 @@ type TabRouteName = (typeof TAB_ROUTES)[number]["name"];
  * and Material Symbols on Android (Material Design 3). DEC-070.
  *
  * Unselected tabs use the outline icon. On iOS the selected tab switches to the
- * filled variant where SF Symbols has one; `magnifyingglass` has none. The
- * Android font that expo-symbols bundles is outline-only. Selected Android tabs
- * therefore use small local Material Symbols assets with the same view box.
+ * filled variant where SF Symbols has one; `magnifyingglass` has none. On
+ * Android both states are small local Material Symbols Outlined images with the
+ * same view box (see ANDROID_DEFAULT_TAB_ICONS), so the tab never contains the
+ * font glyph Text that the Android SymbolView would draw.
  */
 export const TAB_ICONS = {
   index: {
@@ -42,6 +43,17 @@ export const TAB_ICONS = {
   Record<"default" | "selected", SymbolViewProps["name"]>
 >;
 
+// Android draws images rather than the expo-symbols font. The SymbolView's
+// glyph is Text: Android's selected-state change copies a tab's text, glyph
+// included, into the announcement TalkBack reads when the tab is selected.
+// Images carry no text, so only the tab's label is announced.
+export const ANDROID_DEFAULT_TAB_ICONS = {
+  index: require("../../assets/tab-icons/android/home-outline.png"),
+  search: require("../../assets/tab-icons/android/search-outline.png"),
+  favorites: require("../../assets/tab-icons/android/favorite-outline.png"),
+  me: require("../../assets/tab-icons/android/person-outline.png"),
+} satisfies Record<TabRouteName, ImageSourcePropType>;
+
 // Google's search symbol is identical with FILL=0 and FILL=1. Use its heavier
 // weight when selected so selection is still visible without relying on color.
 export const ANDROID_SELECTED_TAB_ICONS = {
@@ -55,12 +67,10 @@ function createTabIcon(routeName: TabRouteName) {
   // The tab label already names the destination, so the icon stays decorative
   // and the screen reader announces the tab only once.
   //
-  // The accessibility props sit on a plain View rather than on SymbolView:
-  // the Android SymbolView renders a View and a Material Symbols glyph Text
-  // and does not pass these props on, so the glyph could join the tab's
-  // spoken label. collapsable={false} keeps this host View on Android so the
-  // setting is not optimised away. Only the icon is hidden; the tab button
-  // keeps its role, label and selected state.
+  // The accessibility props sit on a plain View rather than on the icon itself,
+  // because SymbolView does not pass them on. collapsable={false} keeps this
+  // host View on Android so the setting is not optimised away. Only the icon
+  // is hidden; the tab button keeps its role, label and selected state.
   function TabIcon({
     color,
     focused,
@@ -78,12 +88,12 @@ function createTabIcon(routeName: TabRouteName) {
         importantForAccessibility="no-hide-descendants"
         testID={`tab-icon-${routeName}-${focused ? "selected" : "default"}`}
       >
-        {Platform.OS === "android" && focused ? (
+        {Platform.OS === "android" ? (
           <Image
-            source={ANDROID_SELECTED_TAB_ICONS[routeName]}
+            source={(focused ? ANDROID_SELECTED_TAB_ICONS : ANDROID_DEFAULT_TAB_ICONS)[routeName]}
             style={{ width: size, height: size, tintColor: color }}
             resizeMode="contain"
-            testID="android-selected-tab-image"
+            testID={focused ? "android-selected-tab-image" : "android-default-tab-image"}
             resizeMethod="scale"
           />
         ) : (
