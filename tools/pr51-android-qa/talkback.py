@@ -118,7 +118,7 @@ try:
             name = f"focus-{index}-{phase}.png"
             try:
                 data = adb("exec-out", "run-as", "com.houkuru.qa.focus", "cat", "cache/" + name)
-                if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                if data.startswith(b"\x89PNG\r\n\x1a\n"):
                     (A / ("tb-" + name)).write_bytes(data)
             except subprocess.SubprocessError:
                 pass
