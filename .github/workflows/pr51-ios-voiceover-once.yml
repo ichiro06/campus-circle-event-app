@@ -31,7 +31,7 @@
           "uses": "actions/checkout@v4",
           "with": {
             "repository": "ichiro06/campus-circle-event-app",
-            "ref": "c295ad65ff20b00bea3ee9fe3c8fdf4b3f89bdc1",
+            "ref": "594b548c4f659bd7ecde136ae896baf6e8569421",
             "path": "target",
             "persist-credentials": false
           }
