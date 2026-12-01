@@ -111,19 +111,20 @@ try:
           "-d", "exp://127.0.0.1:8081", "-p", "host.exp.exponent")
     time.sleep(3)
     screenshot("tb-before-exploration")
-    # Software touch injection triggered Android click events without moving
-    # accessibility focus. Use the documented TalkBack modifier + right-arrow
-    # instead, capturing the speech overlay and actual focus rectangle.
-    for key in ("KEYCODE_ALT_LEFT", "KEYCODE_META_LEFT"):
-        mode = "alt" if key == "KEYCODE_ALT_LEFT" else "action"
-        for index in range(15):
-            shell("input", "keyboard", "keycombination", "-t", "100", key, "KEYCODE_DPAD_RIGHT")
-            time.sleep(0.12)
-            screenshot(f"tb-key-{mode}-{index:02d}-a")
-            time.sleep(0.33)
-            screenshot(f"tb-key-{mode}-{index:02d}-b")
-            time.sleep(0.45)
-    R["captured"].append("keyboard footage; inspect focus and overlay before claiming PASS")
+    result = shell("am", "instrument", "-w", "com.houkuru.qa.focus/.Focus")
+    (A / "tb-focus-instrumentation.txt").write_text(result)
+    for index in range(4):
+        for phase in ("a", "b"):
+            name = f"focus-{index}-{phase}.png"
+            try:
+                data = adb("exec-out", "run-as", "com.houkuru.qa.focus", "cat", "cache/" + name)
+                if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                    (A / ("tb-" + name)).write_bytes(data)
+            except subprocess.SubprocessError:
+                pass
+    if "FOCUS_OBSERVED_REVIEW_TALKBACK_OVERLAY" not in result:
+        raise RuntimeError("instrumentation did not verify four actual tab focuses; see evidence")
+    R["captured"].append("four actual tab accessibility focuses; review overlay before claiming speech PASS")
     R["status"] = "CAPTURED_REVIEW_OVERLAY_REQUIRED"
 except Exception as exc:
     R["reason"] = str(exc)
