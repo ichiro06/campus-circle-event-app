@@ -56,6 +56,12 @@ def find_tabs(tree):
 
 
 def known_expo_overlay(tree):
+    texts = {n.get("text", "") for n in tree.iter("node")}
+    if {"Campus Circle", "Go home", "Toggle performance monitor"}.issubset(texts):
+        for n in tree.iter("node"):
+            if n.get("package") == EXPONENT and n.get("content-desc") == "Close":
+                tap(n)
+                return
     known = {"Continue", "Continue to app", "Got it"}
     for n in tree.iter("node"):
         if n.get("package") == EXPONENT and n.get("text") in known:
@@ -98,6 +104,10 @@ try:
     package = adb("shell", "pm", "list", "packages", "com.google.android.marvin.talkback").decode()
     result["talkBackPackagePresent"] = "com.google.android.marvin.talkback" in package
     (ART / "accessibility-service-before.txt").write_bytes(adb("shell", "dumpsys", "accessibility"))
+    if result["talkBackPackagePresent"]:
+        info = adb("shell", "dumpsys", "package", "com.google.android.marvin.talkback").decode()
+        (ART / "talkback-package.txt").write_text("\n".join(line for line in info.splitlines()
+            if any(token in line for token in ("versionName=", "versionCode=", "TalkBackService", "BIND_ACCESSIBILITY_SERVICE"))))
     await_tabs()
     for name, title in zip(NAMES, TABS):
         tabs, _, _ = await_tabs(timeout=25)
