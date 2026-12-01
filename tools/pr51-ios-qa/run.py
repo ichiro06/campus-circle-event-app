@@ -86,7 +86,7 @@ def run(target):
         command(['xcrun','simctl','install',device,str(app)],timeout=60)
         npm=subprocess.run(['npm','ci','--no-audit','--no-fund'],cwd=target/'mobile',env=env,capture_output=True,text=True,timeout=300)
         (ART/'npm-ci.log').write_text(npm.stdout+npm.stderr); assert npm.returncode==0, 'npm ci failed'
-        for name,args,cwd,extra in [('mock',['node',str(ROOT/'mock.mjs')],ROOT,{}),('metro',['node','node_modules/expo/bin/cli','start','--go','--host','localhost','--offline','--port','8081'],target/'mobile',{'NODE_OPTIONS':'--require='+str(ROOT/'loopback.cjs'),'REACT_NATIVE_PACKAGER_HOSTNAME':'127.0.0.1'})]:
+        for name,args,cwd,extra in [('mock',['node',str(ROOT/'mock.mjs')],ROOT,{}),('metro',['node','node_modules/expo/bin/cli','start','--go','--host','localhost','--port','8081'],target/'mobile',{'NODE_OPTIONS':'--require='+str(ROOT/'loopback.cjs'),'REACT_NATIVE_PACKAGER_HOSTNAME':'127.0.0.1'})]:
             f=(ART/(name+'.log')).open('w'); p=subprocess.Popen(args,cwd=cwd,env={**env,**extra},stdout=f,stderr=subprocess.STDOUT,start_new_session=True);f.close();processes.append(p)
         wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+10)
         wait_url('http://127.0.0.1:8081/status',time.monotonic()+90,lambda b:b'packager-status:running' in b)
