@@ -50,9 +50,22 @@ jobs:
           if ! test -d "$ANDROID_HOME/system-images/android-35/google_apis_playstore/x86_64"; then
             sdkmanager --install "$SDKIMAGE" > evidence/sdkmanager.log 2>&1 || { cat evidence/sdkmanager.log; exit 1; }
           fi
-          echo no | avdmanager create avd --force -n PR51QA -k "$SDKIMAGE" -d pixel_8
-          emulator -avd PR51QA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
-          for i in $(seq 1 120); do
+          export ANDROID_USER_HOME="$RUNNER_TEMP/pr51-android-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME ANDROID_EMULATOR_HOME
+          mkdir -p "$ANDROID_AVD_HOME" "$HOME/.android/avd"
+          echo no | avdmanager create avd --force -n pr51qa -k "$SDKIMAGE" -d pixel_8 -p "$ANDROID_AVD_HOME/pr51qa.avd"
+          avdmanager list avd | tee evidence/avdmanager.log
+          if ! test -f "$ANDROID_AVD_HOME/pr51qa.ini"; then
+            printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/pr51qa.avd" 'target=android-35' > "$ANDROID_AVD_HOME/pr51qa.ini"
+          fi
+          test -f "$ANDROID_AVD_HOME/pr51qa.avd/config.ini"
+          emulator -list-avds | tee evidence/emulator-avds.log
+          grep -qx pr51qa evidence/emulator-avds.log
+          emulator -avd pr51qa -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
+          emulator_pid=$!
+          for i in $(seq 1 160); do
+            kill -0 "$emulator_pid" 2>/dev/null || { cat evidence/emulator.log; exit 1; }
             if test "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1; then exit 0; fi
             sleep 2
           done
