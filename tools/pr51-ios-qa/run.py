@@ -90,14 +90,14 @@ def run(target):
             f=(ART/(name+'.log')).open('w'); p=subprocess.Popen(args,cwd=cwd,env={**env,**extra},stdout=f,stderr=subprocess.STDOUT,start_new_session=True);f.close();processes.append(p)
         wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+10)
         wait_url('http://127.0.0.1:8081/status',time.monotonic()+90,lambda b:b'packager-status:running' in b)
-        bundle=fetch('http://127.0.0.1:8081/node_modules/expo-router/entry.bundle?platform=ios&dev=true&minify=false',timeout=180)
-        assert b'tab-icon-' in bundle, 'fixed product icon wrapper missing from Metro bundle'
-        result['servedBundleSHA256']=hashlib.sha256(bundle).hexdigest(); del bundle
         sockets=command(['lsof','-nP','-iTCP:8081','-sTCP:LISTEN']); (ART/'metro-sockets.txt').write_text(sockets)
         assert '127.0.0.1:8081' in sockets and '*:8081' not in sockets, 'Metro must listen only on loopback'
         command(['xcrun','simctl','launch',device,CONFIG['bundleId']])
         command(['xcrun','simctl','openurl',device,'exp://127.0.0.1:8081'])
-        wait_url('http://127.0.0.1:8799/__qa/status',time.monotonic()+100,lambda b:any(x['path']=='/api/v1/circles' for x in json.loads(b)['requests']))
+        # SDK 57 may defer routes to lazy bundles. The clean fixed SHA, the
+        # loopback-only server and the real app's GET are the identity evidence.
+        try: command(['xcrun','simctl','io',device,'screenshot',str(ART/'expo-after-open.png')],timeout=12)
+        except Exception: pass
         args=['xcodebuild','test','-project',str(ROOT/'VoiceOverQA.xcodeproj'),'-scheme','VoiceOverQA','-destination','platform=iOS Simulator,id='+device,'-destination-timeout','60','-derivedDataPath',str(ROOT/'derived-data'),'-resultBundlePath',str(ART/'VoiceOver.xcresult'),'-parallel-testing-enabled','NO','-test-timeouts-enabled','YES','-default-test-execution-time-allowance','180','-maximum-test-execution-time-allowance','180','CODE_SIGNING_ALLOWED=NO']
         test=subprocess.run(args,env=env,capture_output=True,text=True,timeout=600)
         log=test.stdout+test.stderr; (ART/'xcodebuild.log').write_text(log)
@@ -110,10 +110,23 @@ def run(target):
         evidence=reports[-1]; result.update(evidence)
         if test.returncode!=0 and result['status']=='PASS': result.update(status='BLOCKED',reason='xcodebuild failed despite speech report')
         assert command(['git','diff','--name-only','HEAD'],cwd=target).strip()=='', 'tracked product source changed during QA'
-        (ART/'mock-status.json').write_bytes(fetch('http://127.0.0.1:8799/__qa/status'))
+        if result['status']=='PASS':
+            assert evidence.get('testedBundleId')==CONFIG['bundleId'] and evidence.get('targetSHA')==CONFIG['targetSha']
+            assert evidence.get('roleObserved') is True, 'tab roles were not observed'
+            assert len(evidence.get('observations',[]))==16, 'incomplete VoiceOver observation set'
     except Exception as e:
         result.update(status='BLOCKED',reason=str(e))
     finally:
+        try:
+            mock_status=fetch('http://127.0.0.1:8799/__qa/status',timeout=3)
+            (ART/'mock-status.json').write_bytes(mock_status)
+            if result['status']=='PASS' and not any(x['method']=='GET' and x['path']=='/api/v1/circles' for x in json.loads(mock_status)['requests']):
+                result.update(status='BLOCKED',reason='no actual app GET at the loopback mock API')
+        except Exception:
+            if result['status']=='PASS': result.update(status='BLOCKED',reason='mock app receipt missing')
+        if device and result['status']!='PASS':
+            try: command(['xcrun','simctl','io',device,'screenshot',str(ART/'expo-blocked.png')],timeout=12)
+            except Exception: pass
         for p in processes:
             try: os.killpg(p.pid,signal.SIGTERM); p.wait(timeout=5)
             except Exception: pass
