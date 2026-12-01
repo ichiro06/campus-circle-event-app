@@ -11,11 +11,12 @@ def command(args, *, cwd=ROOT, timeout=60, env=None):
 def validate():
     import ast, xml.etree.ElementTree as ET
     ast.parse((ROOT/'run.py').read_text())
-    w=json.loads((ROOT/'workflow/pr51-ios-voiceover.yml').read_text())
+    w=json.loads((ROOT.parents[1]/'.github/workflows/pr51-ios-voiceover-once.yml').read_text())
     assert w['on']=={'push':{'branches':['qa/pr51-voiceover-3f2ad06']}}
     assert w['permissions']=={'contents':'read'}
     assert w['jobs']['voiceover']['runs-on']=='xcode-27'
     assert w['jobs']['voiceover']['timeout-minutes']==40
+    assert w['jobs']['voiceover']['strategy']['matrix']['selection']==['profile']
     checkouts=[s for s in w['jobs']['voiceover']['steps'] if s.get('uses','').startswith('actions/checkout@')]
     assert len(checkouts)==2 and all(s['with']['persist-credentials'] is False for s in checkouts)
     assert checkouts[1]['with']['ref']==CONFIG['targetSha']
