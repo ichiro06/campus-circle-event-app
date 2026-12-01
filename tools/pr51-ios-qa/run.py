@@ -43,7 +43,7 @@ def wait_url(url, deadline, predicate=lambda b:True):
 def run(target):
     ART.mkdir(exist_ok=True)
     result={'status':'BLOCKED','targetSHA':CONFIG['targetSha'],'humanAudioListening':'UNVERIFIED'}
-    processes=[]; device=None
+    processes=[]; device=None; created=False
     try:
         assert os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('RUNNER_OS')=='macOS', 'only disposable GitHub macOS runner allowed'
         assert os.getenv('GITHUB_REPOSITORY_VISIBILITY')=='public', 'standard public-repository runner required'
@@ -60,11 +60,21 @@ def run(target):
         runtime_data=json.loads(command(['xcrun','simctl','list','runtimes','--json']))
         runtimes=[x for x in runtime_data['runtimes'] if x.get('isAvailable') and x.get('version','').startswith('27.') and 'iOS' in x['name']]
         assert runtimes, 'iOS 27 simulator runtime missing'
-        types=json.loads(command(['xcrun','simctl','list','devicetypes','--json']))['devicetypes']
-        kind=next(x['identifier'] for x in types if x['name']=='iPhone 17')
-        device=command(['xcrun','simctl','create','PR51-VoiceOver-QA',kind,runtimes[-1]['identifier']]).strip()
-        result['simulator']={'udid':device,'runtime':runtimes[-1]['identifier']}
-        command(['xcrun','simctl','boot',device]); command(['xcrun','simctl','bootstatus',device,'-b'],timeout=120)
+        # Fresh single-job runner. Prefer iOS 27.0 rather than the timed-out 27.2.
+        chosen=next((x for x in runtimes if x['version']=='27.0'),runtimes[0])
+        available=json.loads(command(['xcrun','simctl','list','devices','--json']))['devices'].get(chosen['identifier'],[])
+        stock=next((x for x in available if x.get('isAvailable') and x['name']=='iPhone 17' and x['state']=='Shutdown'),None)
+        if stock:
+            device=stock['udid']
+        else:
+            types=json.loads(command(['xcrun','simctl','list','devicetypes','--json']))['devicetypes']
+            kind=next(x['identifier'] for x in types if x['name']=='iPhone 17')
+            device=command(['xcrun','simctl','create','PR51-VoiceOver-QA',kind,chosen['identifier']]).strip()
+            created=True
+        result['simulator']={'udid':device,'runtime':chosen['identifier'],'usedRunnerStock':bool(stock)}
+        command(['xcrun','simctl','boot',device],timeout=90)
+        with (ART/'simulator-boot.log').open('w') as f:
+            subprocess.run(['xcrun','simctl','bootstatus',device,'-b'],stdout=f,stderr=subprocess.STDOUT,text=True,check=True,timeout=360)
         archive=ROOT/'Expo-Go-57.0.9.tar.gz'
         if not archive.exists():
             command(['curl','--fail','--location','--silent','--show-error','--max-time','150',CONFIG['expoGoURL'],'--output',str(archive)],timeout=160)
@@ -108,7 +118,7 @@ def run(target):
             try: os.killpg(p.pid,signal.SIGTERM); p.wait(timeout=5)
             except Exception: pass
         if device:
-            for verb in ['shutdown','delete']:
+            for verb in (['shutdown','delete'] if created else ['shutdown']):
                 try: command(['xcrun','simctl',verb,device],timeout=25)
                 except Exception: pass
         (ART/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
