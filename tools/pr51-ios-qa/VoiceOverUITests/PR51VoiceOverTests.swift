@@ -134,17 +134,28 @@ import XCUIAutomation
                 print("VOQA_STAGE=enable VoiceOver for " + selectedTitle)
                 try vo.enable()
                 print("VOQA_STAGE=VoiceOver enabled for " + selectedTitle)
-                // Enabling can leave no spoken focus yet. Establish focus by
-                // using a real VoiceOver navigation command before measuring.
-                var output: XCUIVoiceOverService.Output
-                do {
-                    print("VOQA_STAGE=move VoiceOver focus forward")
-                    output = try vo.moveForward()
-                } catch {
-                    let ns = error as NSError
-                    guard ns.domain == "com.apple.xctest.voiceoverservice", ns.code == 3 else { throw error }
-                    print("VOQA_STAGE=no speech on forward, try backward once")
-                    output = try vo.moveBackward()
+                // Re-enabling may report enabled before the next navigation
+                // command is accepted. Retry only initialization, never an
+                // in-tab sweep where a retry could skip an extra focus stop.
+                Thread.sleep(forTimeInterval: 1.5)
+                var initial: XCUIVoiceOverService.Output?
+                var initialError: Error?
+                for attempt in 0..<3 {
+                    do {
+                        print("VOQA_STAGE=establish VoiceOver focus attempt " + String(attempt + 1))
+                        initial = try (attempt == 1 ? vo.moveBackward() : vo.moveForward())
+                        break
+                    } catch {
+                        let ns = error as NSError
+                        let recoverable = ns.code == 3 && (ns.domain == "com.apple.xctest.voiceoverservice" || ns.domain == "AXVoiceOverAutomationErrorDomain")
+                        guard recoverable else { throw error }
+                        initialError = error
+                        speechTrace.append(["selectedTab": selectedTitle, "phase": "initialize", "attempt": attempt + 1, "error": ns.localizedDescription])
+                        Thread.sleep(forTimeInterval: 1.5)
+                    }
+                }
+                guard var output = initial else {
+                    throw Stop.blocked("failed to establish spoken focus after three attempts for " + selectedTitle + ": " + String(describing: initialError))
                 }
                 var found = false
                 // Find the first TAB, avoiding identically named page headings.
