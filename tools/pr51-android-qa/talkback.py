@@ -111,24 +111,19 @@ try:
           "-d", "exp://127.0.0.1:8081", "-p", "host.exp.exponent")
     time.sleep(3)
     screenshot("tb-before-exploration")
-    # A horizontal one-finger TalkBack swipe moves to the next accessibility
-    # target. Explore from the initial heading through the four tab controls.
-    for index in range(14):
-        shell("input", "touchscreen", "swipe", "330", "1010", "760", "1010", "180")
-        screenshot(f"tb-swipe-{index:02d}-a")
-        time.sleep(0.30)
-        screenshot(f"tb-swipe-{index:02d}-b")
-        time.sleep(0.50)
-    # Independently check touch exploration just inside each tab's hit box.
-    tabs = SOURCE["visualStates"][-1]["tabs"]
-    for index, tab in enumerate(tabs):
-        x0, y0, x1, y1 = bounds(tab["bounds"])
-        x, y = (x0 + x1)//2, (y0 + y1)//2
-        shell("input", "touchscreen", "swipe", str(x-14), str(y), str(x+14), str(y), "340")
-        screenshot(f"tb-touch-{index}-a")
-        time.sleep(0.25)
-        screenshot(f"tb-touch-{index}-b")
-        R["captured"].append(tab["tab"])
+    # Software touch injection triggered Android click events without moving
+    # accessibility focus. Use the documented TalkBack modifier + right-arrow
+    # instead, capturing the speech overlay and actual focus rectangle.
+    for key in ("KEYCODE_ALT_LEFT", "KEYCODE_META_LEFT"):
+        mode = "alt" if key == "KEYCODE_ALT_LEFT" else "action"
+        for index in range(15):
+            shell("input", "keyboard", "keycombination", "-t", "100", key, "KEYCODE_DPAD_RIGHT")
+            time.sleep(0.12)
+            screenshot(f"tb-key-{mode}-{index:02d}-a")
+            time.sleep(0.33)
+            screenshot(f"tb-key-{mode}-{index:02d}-b")
+            time.sleep(0.45)
+    R["captured"].append("keyboard footage; inspect focus and overlay before claiming PASS")
     R["status"] = "CAPTURED_REVIEW_OVERLAY_REQUIRED"
 except Exception as exc:
     R["reason"] = str(exc)
