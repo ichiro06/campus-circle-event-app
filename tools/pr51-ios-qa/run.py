@@ -20,6 +20,8 @@ def validate():
     checkouts=[s for s in w['jobs']['voiceover']['steps'] if s.get('uses','').startswith('actions/checkout@')]
     assert len(checkouts)==2 and all(s['with']['persist-credentials'] is False for s in checkouts)
     assert checkouts[1]['with']['ref']==CONFIG['targetSha']
+    swift_qa=(ROOT/'VoiceOverUITests/PR51VoiceOverTests.swift').read_text()
+    assert '"targetSHA": "'+CONFIG['targetSha']+'"' in swift_qa, 'Swift report SHA differs from checkout'
     assert 'pull_request' not in w['on']
     ET.parse(ROOT/'VoiceOverQA.xcodeproj/xcshareddata/xcschemes/VoiceOverQA.xcscheme')
     command(['plutil','-lint',str(ROOT/'VoiceOverQA.xcodeproj/project.pbxproj')])
