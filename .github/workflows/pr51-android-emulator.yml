@@ -36,11 +36,19 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p evidence
+          tools_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          if ! test -x "$tools_bin/sdkmanager"; then
+            manager="$(find -L "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)"
+            test -n "$manager"
+            tools_bin="$(dirname "$manager")"
+          fi
+          export PATH="$tools_bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          printf '%s\n' "$tools_bin" "$ANDROID_HOME/emulator" "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           SDKIMAGE='system-images;android-35;google_apis_playstore;x86_64'
           if ! test -d "$ANDROID_HOME/system-images/android-35/google_apis_playstore/x86_64"; then
-            sdkmanager --install "$SDKIMAGE" > evidence/sdkmanager.log 2>&1
+            sdkmanager --install "$SDKIMAGE" > evidence/sdkmanager.log 2>&1 || { cat evidence/sdkmanager.log; exit 1; }
           fi
           echo no | avdmanager create avd --force -n PR51QA -k "$SDKIMAGE" -d pixel_8
           emulator -avd PR51QA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
