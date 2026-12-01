@@ -44,7 +44,12 @@ def run(target):
     ART.mkdir(exist_ok=True)
     result={'status':'BLOCKED','targetSHA':CONFIG['targetSha'],'humanAudioListening':'UNVERIFIED'}
     processes=[]; device=None; created=False
+    selections={"home":["ホーム","testHomeSpeech"],"search":["検索","testSearchSpeech"],"favorites":["お気に入り","testFavoritesSpeech"],"profile":["マイページ","testProfileSpeech"]}
     try:
+        scenario=os.getenv('QA_SELECTION')
+        assert scenario in selections, 'missing or invalid QA_SELECTION'
+        title, test_method=selections[scenario]
+        result['scenario']=scenario
         assert os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('RUNNER_OS')=='macOS', 'only disposable GitHub macOS runner allowed'
         assert os.getenv('GITHUB_REPOSITORY_VISIBILITY')=='public', 'standard public-repository runner required'
         assert command(['node','--version']).startswith('v24.'), 'Node 24 required'
@@ -106,7 +111,7 @@ def run(target):
         # loopback-only server and the real app's GET are the identity evidence.
         try: command(['xcrun','simctl','io',device,'screenshot',str(ART/'expo-after-open.png')],timeout=12)
         except Exception: pass
-        args=['xcodebuild','test','-project',str(ROOT/'VoiceOverQA.xcodeproj'),'-scheme','VoiceOverQA','-destination','platform=iOS Simulator,id='+device,'-destination-timeout','60','-derivedDataPath',str(ROOT/'derived-data'),'-resultBundlePath',str(ART/'VoiceOver.xcresult'),'-parallel-testing-enabled','NO','-test-timeouts-enabled','YES','-default-test-execution-time-allowance','360','-maximum-test-execution-time-allowance','360','CODE_SIGNING_ALLOWED=NO']
+        args=['xcodebuild','test','-project',str(ROOT/'VoiceOverQA.xcodeproj'),'-scheme','VoiceOverQA','-destination','platform=iOS Simulator,id='+device,'-destination-timeout','60','-derivedDataPath',str(ROOT/'derived-data'),'-resultBundlePath',str(ART/'VoiceOver.xcresult'),'-parallel-testing-enabled','NO','-only-testing:VoiceOverUITests/PR51VoiceOverTests/'+test_method,'-test-timeouts-enabled','YES','-default-test-execution-time-allowance','360','-maximum-test-execution-time-allowance','360','CODE_SIGNING_ALLOWED=NO']
         code=None
         with (ART/'xcodebuild.log').open('w') as trace:
             try:
@@ -126,7 +131,8 @@ def run(target):
         if result['status']=='PASS':
             assert evidence.get('testedBundleId')==CONFIG['bundleId'] and evidence.get('targetSHA')==CONFIG['targetSha']
             assert evidence.get('roleObserved') is True, 'tab roles were not observed'
-            assert len(evidence.get('observations',[]))==16, 'incomplete VoiceOver observation set'
+            assert evidence.get('selectedScenario')==title, 'wrong selected scenario'
+            assert len(evidence.get('observations',[]))==4, 'incomplete VoiceOver observation set'
     except Exception as e:
         result.update(status='BLOCKED',reason=str(e))
     finally:

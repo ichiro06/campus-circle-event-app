@@ -70,7 +70,12 @@ import XCUIAutomation
         }
     }
 
-    func testRealExpoGoTabSpeech() throws {
+    func testHomeSpeech() throws { try verifyTabSpeech(selectedTitle: "ホーム") }
+    func testSearchSpeech() throws { try verifyTabSpeech(selectedTitle: "検索") }
+    func testFavoritesSpeech() throws { try verifyTabSpeech(selectedTitle: "お気に入り") }
+    func testProfileSpeech() throws { try verifyTabSpeech(selectedTitle: "マイページ") }
+
+    private func verifyTabSpeech(selectedTitle: String) throws {
         continueAfterFailure = false
         var status = "BLOCKED"
         var reason = "service or app not ready"
@@ -122,7 +127,7 @@ import XCUIAutomation
             print("VOQA_STAGE=four product tabs hittable")
             let vo = XCUIDevice.shared.voiceOverService
             defer { try? vo.disable() }
-            for selectedTitle in titles {
+            do {
                 if vo.isEnabled { try vo.disable() }
                 tab(selectedTitle).tap()
                 let selectedReady = NSPredicate(format: "selected == true")
@@ -188,11 +193,11 @@ import XCUIAutomation
                 }
             }
             guard selectedSpeechObserved else { throw Stop.blocked("selected trait passed but spoken selection vocabulary unverified; inspect transcript") }
-            status = "PASS"; reason = "16 real VoiceOver focus/speech observations across four selected states"
+            status = "PASS"; reason = "four real VoiceOver observations for selected state: " + selectedTitle
         } catch Stop.failed(let detail) { status = "FAIL"; reason = detail
         } catch Stop.blocked(let detail) { status = "BLOCKED"; reason = detail
         } catch { status = "BLOCKED"; reason = "VoiceOver service/setup threw: \(error)" }
-        let report: [String: Any] = ["status": status, "reason": reason, "targetSHA": "3f2ad06be82c7c8166c295b57fb3be1e1cbf9146", "testedBundleId": "host.exp.Exponent", "observations": observations, "speechTrace": speechTrace, "roleObserved": roleObserved, "humanAudioListening": "UNVERIFIED"]
+        let report: [String: Any] = ["status": status, "reason": reason, "targetSHA": "3f2ad06be82c7c8166c295b57fb3be1e1cbf9146", "testedBundleId": "host.exp.Exponent", "selectedScenario": selectedTitle, "observations": observations, "speechTrace": speechTrace, "roleObserved": roleObserved, "humanAudioListening": "UNVERIFIED"]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
         let text = String(decoding: data, as: UTF8.self)
         attach("voiceover-report.json", text)
