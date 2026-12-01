@@ -1,0 +1,87 @@
+name: PR51 Android selected-tab emulator QA
+on:
+  push:
+    branches: [qa/pr51-android-selected-icons]
+permissions:
+  contents: read
+jobs:
+  emulator:
+    if: github.repository == 'ichiro06/campus-circle-event-app' && github.ref == 'refs/heads/qa/pr51-android-selected-icons' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TARGET_SHA: c295ad65ff20b00bea3ee9fe3c8fdf4b3f89bdc1
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_OFFLINE: '1'
+      EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:8799
+      REACT_NATIVE_PACKAGER_HOSTNAME: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: qa
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: c295ad65ff20b00bea3ee9fe3c8fdf4b3f89bdc1
+          path: target
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: target/mobile/package-lock.json
+      - name: Prepare disposable emulator
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDKIMAGE='system-images;android-35;google_apis_playstore;x86_64'
+          if ! test -d "$ANDROID_HOME/system-images/android-35/google_apis_playstore/x86_64"; then
+            sdkmanager --install "$SDKIMAGE" > evidence/sdkmanager.log 2>&1
+          fi
+          echo no | avdmanager create avd --force -n PR51QA -k "$SDKIMAGE" -d pixel_8
+          emulator -avd PR51QA -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
+          for i in $(seq 1 120); do
+            if test "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify Android app with Expo Go and a local mock only
+        run: |
+          set -euxo pipefail
+          test "$(git -C target rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git -C target status --porcelain)"
+          echo "$TARGET_SHA" > evidence/target-sha.txt
+          timeout 600 bash -c 'cd target/mobile && npm ci --no-audit --no-fund' > evidence/npm-ci.log 2>&1
+          curl --fail --location --show-error --max-time 360 --retry 2 --retry-max-time 420 \
+            https://github.com/expo/expo-go-releases/releases/download/Expo-Go-57.0.9/Expo-Go-57.0.9.apk -o "$RUNNER_TEMP/expo-go.apk"
+          echo "14c18828a3d04e43922245920bd941b978fd1c7a5aec88a0188032f0bb4972ce  $RUNNER_TEMP/expo-go.apk" | sha256sum -c
+          timeout 150 adb install -g "$RUNNER_TEMP/expo-go.apk"
+          adb shell input keyevent 82
+          adb reverse tcp:8081 tcp:8081
+          adb reverse tcp:8799 tcp:8799
+          node qa/tools/pr51-ios-qa/mock.mjs > evidence/mock.log 2>&1 &
+          export NODE_OPTIONS="--require=$GITHUB_WORKSPACE/qa/tools/pr51-ios-qa/loopback.cjs"
+          (cd target/mobile && node node_modules/expo/bin/cli start --go --host localhost --port 8081) > evidence/metro.log 2>&1 &
+          for i in $(seq 1 120); do
+            if curl --max-time 2 -fsS http://127.0.0.1:8081/status | grep -q 'packager-status:running'; then break; fi
+            sleep 2
+          done
+          curl --max-time 4 -fsS http://127.0.0.1:8081/status | grep 'packager-status:running'
+          ss -ltn '( sport = :8081 )' | tee evidence/metro-listener.log
+          grep -q '127.0.0.1:8081' evidence/metro-listener.log
+          ! grep -Eq '0\.0\.0\.0:8081|\*:8081|\[::\]:8081' evidence/metro-listener.log
+          adb shell monkey -p host.exp.exponent -c android.intent.category.LAUNCHER 1
+          adb shell am start -W -a android.intent.action.VIEW -d exp://127.0.0.1:8081 -p host.exp.exponent
+          python3 qa/tools/pr51-android-qa/check.py
+      - name: Retain emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr51-android-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
