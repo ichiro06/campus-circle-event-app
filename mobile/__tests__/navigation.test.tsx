@@ -1,5 +1,5 @@
 import { render, screen, within } from "@testing-library/react-native";
-import { useLocalSearchParams } from "expo-router";
+import { DefaultTheme, useLocalSearchParams } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import { Platform, StyleSheet, View } from "react-native";
 
@@ -307,6 +307,40 @@ describe("bottom tab icons in the real tab bar", () => {
         expect(within(wrapper).queryByText(ANDROID_GLYPHS[name], { includeHiddenElements: true })).toBeNull();
       }
     }
+  });
+
+  it("names each Android tab once: the tab carries the name and its visible label is left out", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    await renderRouter(TAB_APP);
+
+    for (const { name, title } of TAB_ROUTES) {
+      const tab = screen.getByRole("button", { name: title });
+      expect(tab.props.accessibilityState).toEqual({ selected: name === "index" });
+
+      const label = within(tab).getByText(title);
+      expect(label).toBeOnTheScreen();
+      expect(label.props).toMatchObject({ accessible: false, importantForAccessibility: "no" });
+      // Same size and font as React Navigation's default below-icon label.
+      expect(StyleSheet.flatten(label.props.style)).toMatchObject({
+        ...DefaultTheme.fonts.medium,
+        fontSize: 10,
+        textAlign: "center",
+      });
+      expect(label.props.allowFontScaling).toBeUndefined();
+    }
+  });
+
+  it("keeps the default iOS tab label and accessibility name", async () => {
+    await renderRouter(TAB_APP);
+
+    TAB_ROUTES.forEach(({ title }, index) => {
+      const tab = screen.getByRole("button", {
+        name: `${title}, tab, ${index + 1} of ${TAB_ROUTES.length}`,
+      });
+      const label = within(tab).getByText(title);
+      expect(label.props.accessible).toBeUndefined();
+      expect(label.props.importantForAccessibility).toBeUndefined();
+    });
   });
 
   it("ships a distinct outline and selected Android asset for every tab", () => {

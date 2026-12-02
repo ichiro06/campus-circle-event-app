@@ -1211,6 +1211,7 @@ Notion DEC-069が「今回のHuman Approvalの範囲外」とした項目であ�
 - iOS: 選択中はホーム`house.fill`、お気に入り`heart.fill`、マイページ`person.fill`を使う。検索の`magnifyingglass`はSF Symbolsに塗りのvariantがないため、選択中も同じアイコンを使う。
 - Android（2026-12-01、一朗の承認）: 未選択の線アイコンには従来どおり `expo-symbols` を使う。選択中のホーム・お気に入り・マイページは Google 公式の Material Symbols Outlined の塗り（`FILL=1`）素材をローカル画像として使う。検索は `FILL=0` と `FILL=1` が同じ形のため、選択中のみ公式の太線（`wght=700`）で区別する。依存追加やネットワーク取得はなく、色・読み上げ・選択状態は既存のタブで維持する。
 - Android（2026-12-02、PR #51追加修正）: 未選択の線アイコンも、同じ固定版の Google 公式 Material Symbols Outlined（`FILL=0`、`wght=400`）のローカル画像に置き換え、Androidでは`expo-symbols`のfontを使わない。`expo-symbols`のAndroid実装はglyphをTextとして描くため、隠したwrapperの中にあっても、タブ選択時のTalkBackの選択変更告知（`TYPE_VIEW_SELECTED`）にglyphが混入した（隔離Emulatorの実TalkBackで確認）。塗り・太線・色・サイズ・遷移・読み上げ・選択状態とiOSは変更しない。タブ選択時に名称を2回告知する現象は、アイコン追加前のmainでも同じく発生しており、本修正の対象外である。
+- Android（2026-12-02、PR #51名称重複の修正）: タブ選択時の名称2回告知（アイコン追加前のmainから既存）は、tab buttonとその子のlabel Textがそれぞれ選択の告知を送るためだった。Androidだけ、label Text（React Navigation既定の`Label`と同じ文字サイズ・font・色・文字拡大）を`accessible={false}`・`importantForAccessibility="no"`とし、tab側に同じ名前を`tabBarAccessibilityLabel`で付けた。隔離Emulatorの実TalkBackで、通常tap・TalkBackのdouble tapとも名称1回、再選択は"selected"のみ、focus読み上げは不変であることを確認した。iOSは変更しない。
 - 4タブ以外の画面・componentでどのsymbolを使うかは、本Decisionでは決めない。
 - DEC-069のLiquid Glassをtab barへ適用するかは、DEC-069の後続技術設計事項のままである。本Decisionは変更しない。
 - iOS Simulator・Android Emulator・実機での表示確認は、PR #51作成時点で未実施である。

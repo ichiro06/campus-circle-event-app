@@ -1,6 +1,14 @@
-import { Tabs } from "expo-router";
+import { Tabs, useTheme } from "expo-router";
+import { Label } from "expo-router/react-navigation";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { Image, Platform, View, type ColorValue, type ImageSourcePropType } from "react-native";
+import {
+  Image,
+  Platform,
+  StyleSheet,
+  View,
+  type ColorValue,
+  type ImageSourcePropType,
+} from "react-native";
 
 export const TAB_ROUTES = [
   { name: "index", title: "ホーム" },
@@ -117,6 +125,56 @@ export const TAB_BAR_ICONS = {
   me: createTabIcon("me"),
 } satisfies Record<TabRouteName, ReturnType<typeof createTabIcon>>;
 
+// Android only. Selecting a tab makes Android mark the tab and its children
+// selected, and both the tab and its label Text then ask TalkBack to announce
+// the name, so it was read twice. The label stays visible but is left out of
+// accessibility, and the tab carries the same name itself. This is the
+// default React Navigation label (same Label, size, font, colour and font
+// scaling) with only the accessibility props added.
+function AndroidTabLabel({
+  children,
+  color,
+  position,
+}: {
+  children: string;
+  color: ColorValue;
+  position: "beside-icon" | "below-icon";
+}) {
+  const { fonts } = useTheme();
+
+  return (
+    <Label
+      accessible={false}
+      importantForAccessibility="no"
+      style={[
+        position === "beside-icon" ? labelStyles.beside : labelStyles.beneath,
+        fonts.medium,
+      ]}
+      tintColor={color}
+    >
+      {children}
+    </Label>
+  );
+}
+
+const labelStyles = StyleSheet.create({
+  // React Navigation's BottomTabItem label styles for the default variant.
+  beneath: { fontSize: 10 },
+  beside: { fontSize: 13, lineHeight: 24, marginEnd: 12, marginStart: 5 },
+});
+
+function tabScreenOptions(index: 0 | 1 | 2 | 3) {
+  const { name, title } = TAB_ROUTES[index];
+
+  return {
+    tabBarIcon: TAB_BAR_ICONS[name],
+    title,
+    ...(Platform.OS === "android"
+      ? { tabBarAccessibilityLabel: title, tabBarLabel: AndroidTabLabel }
+      : {}),
+  };
+}
+
 export default function TabsLayout() {
   return (
     <Tabs
@@ -127,31 +185,19 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name={TAB_ROUTES[0].name}
-        options={{
-          tabBarIcon: TAB_BAR_ICONS[TAB_ROUTES[0].name],
-          title: TAB_ROUTES[0].title,
-        }}
+        options={tabScreenOptions(0)}
       />
       <Tabs.Screen
         name={TAB_ROUTES[1].name}
-        options={{
-          tabBarIcon: TAB_BAR_ICONS[TAB_ROUTES[1].name],
-          title: TAB_ROUTES[1].title,
-        }}
+        options={tabScreenOptions(1)}
       />
       <Tabs.Screen
         name={TAB_ROUTES[2].name}
-        options={{
-          tabBarIcon: TAB_BAR_ICONS[TAB_ROUTES[2].name],
-          title: TAB_ROUTES[2].title,
-        }}
+        options={tabScreenOptions(2)}
       />
       <Tabs.Screen
         name={TAB_ROUTES[3].name}
-        options={{
-          tabBarIcon: TAB_BAR_ICONS[TAB_ROUTES[3].name],
-          title: TAB_ROUTES[3].title,
-        }}
+        options={tabScreenOptions(3)}
       />
     </Tabs>
   );
