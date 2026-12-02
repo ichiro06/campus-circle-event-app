@@ -197,7 +197,7 @@ import XCUIAutomation
         } catch Stop.failed(let detail) { status = "FAIL"; reason = detail
         } catch Stop.blocked(let detail) { status = "BLOCKED"; reason = detail
         } catch { status = "BLOCKED"; reason = "VoiceOver service/setup threw: \(error)" }
-        let report: [String: Any] = ["status": status, "reason": reason, "targetSHA": "594b548c4f659bd7ecde136ae896baf6e8569421", "testedBundleId": "host.exp.Exponent", "selectedScenario": selectedTitle, "observations": observations, "speechTrace": speechTrace, "roleObserved": roleObserved, "humanAudioListening": "UNVERIFIED"]
+        let report: [String: Any] = ["status": status, "reason": reason, "targetSHA": "e92915fdc090dd088977b1962edd340d118af18c", "testedBundleId": "host.exp.Exponent", "selectedScenario": selectedTitle, "observations": observations, "speechTrace": speechTrace, "roleObserved": roleObserved, "humanAudioListening": "UNVERIFIED"]
         let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
         let text = String(decoding: data, as: UTF8.self)
         attach("voiceover-report.json", text)
