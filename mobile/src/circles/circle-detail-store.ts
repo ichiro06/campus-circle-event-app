@@ -98,6 +98,9 @@ export class CircleDetailStore {
       }
 
       this.update({
+        ...(failure.kind === "problem" && failure.httpStatus === 404
+          ? { circle: null, lastUpdatedAt: null }
+          : {}),
         error: { failure, occurredAt: new Date() },
         isLoading: false,
       });
